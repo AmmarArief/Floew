@@ -11,6 +11,7 @@ struct FastLaunchAppEntry: App {
                 coordinator: delegate.coordinator,
                 workspaceStore: delegate.workspaceVM,
                 layoutStore: delegate.layoutVM,
+                settingsStore: delegate.settingsVM,
                 starPrompt: delegate.starPrompt
             )
             .environmentObject(delegate.coordinator)
@@ -25,10 +26,7 @@ struct FastLaunchAppEntry: App {
 }
 
 /// Wraps the menu bar icon so it can observe `Coordinator.freeMode`
-/// and swap to a "paused" glyph when Free Mode is active. The label
-/// closure of `MenuBarExtra` does not automatically subscribe to
-/// `@Published` changes from environment objects, so we observe the
-/// coordinator directly via `@ObservedObject`.
+/// and swap to a "paused" glyph when Free Mode is active.
 private struct MenuBarLabel: View {
     @ObservedObject var coordinator: Coordinator
 
