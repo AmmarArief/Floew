@@ -1,50 +1,54 @@
 import AppKit
 import SwiftUI
 
-/// Owns the `NSWindow` for the one-time welcome screen. Mirrors
-/// `OnboardingWindowController` in structure — single window reused across
-/// `show()` calls, closable but not released so state survives close/reopen.
+/// Owns the frameless-titlebar `NSWindow` for the Welcome screen.
 ///
-/// The controller does NOT check the UserDefaults flag itself; gating lives in
-/// `AppDelegate.showFirstLaunchWelcomeIfNeeded()`. Callers that want to bypass
-/// the gate (e.g. the "Show welcome screen again" button on the About tab)
-/// simply call `show()` directly.
+/// Reuses a single window across `show()` calls so "Review welcome" in
+/// Settings → About reopens cleanly without reallocating. `afterDismiss`
+/// runs once per presentation regardless of whether the user clicks an action
+/// button or closes the window via the traffic light.
 @MainActor
-final class FirstLaunchWindowController {
+final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    private var didFireDismissForCurrentShow = false
 
-    /// Invoked when the user clicks the "Open Settings" button. Wired by
-    /// `AppDelegate` to call `openSettings()` so the Settings window opens on
-    /// the Workspaces tab.
+    /// Invoked when the user clicks "Open Settings". Wired by `AppDelegate`
+    /// to open Settings on the Fast Launch tab.
     var onOpenSettings: () -> Void = {}
 
-    /// V0.5.4: Fires after either button dismisses the window. AppDelegate
-    /// uses this to chain the Accessibility prompt (when AX is still missing)
-    /// so a first-time user goes welcome → AX prompt without having to fish
-    /// in the menu bar.
+    /// Fires after dismissal so `AppDelegate` can chain the Accessibility
+    /// prompt if permission is still missing.
     var afterDismiss: () -> Void = {}
 
     func show() {
+        didFireDismissForCurrentShow = false
         if window == nil {
             let view = FirstLaunchView(
                 onDismiss: { [weak self] in
-                    self?.hide()
-                    self?.afterDismiss()
+                    self?.dismiss(openSettingsAfter: false)
                 },
                 onOpenSettings: { [weak self] in
-                    self?.hide()
-                    self?.onOpenSettings()
-                    self?.afterDismiss()
+                    self?.dismiss(openSettingsAfter: true)
                 }
             )
+            .background(WelcomeBackdrop().ignoresSafeArea())
+
             let host = NSHostingController(rootView: view)
             let w = NSWindow(contentViewController: host)
             w.title = String(localized: "welcome.title")
-            w.styleMask = [.titled, .closable]
+            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isMovableByWindowBackground = true
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.setContentSize(NSSize(width: 520, height: 540))
             w.center()
             w.isReleasedWhenClosed = false
+            w.delegate = self
             window = w
         }
+        window?.center()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
@@ -52,4 +56,38 @@ final class FirstLaunchWindowController {
     func hide() {
         window?.orderOut(nil)
     }
+
+    // MARK: - NSWindowDelegate
+
+    func windowWillClose(_ notification: Notification) {
+        fireDismissOnce()
+    }
+
+    // MARK: - Private
+
+    private func dismiss(openSettingsAfter: Bool) {
+        hide()
+        if openSettingsAfter {
+            onOpenSettings()
+        }
+        fireDismissOnce()
+    }
+
+    private func fireDismissOnce() {
+        guard !didFireDismissForCurrentShow else { return }
+        didFireDismissForCurrentShow = true
+        afterDismiss()
+    }
+}
+
+private struct WelcomeBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

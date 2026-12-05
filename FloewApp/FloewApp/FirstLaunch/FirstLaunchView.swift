@@ -1,41 +1,228 @@
+import AppKit
 import SwiftUI
 
-/// Content view for the one-time welcome window shown on first install (after
-/// AX permission is granted). See
-/// `docs/superpowers/specs/2026-04-21-first-launch-welcome-design.md` for the
-/// full design.
-///
-/// Both closures are injected by `FirstLaunchWindowController`. "Got it" is the
-/// default action (Enter key); "Open Settings" is visually primary to draw
-/// first-time users toward the Workspaces tab.
+/// Flagship macOS Welcome window shown on first install and via
+/// Settings → About → "Review welcome".
 struct FirstLaunchView: View {
     var onDismiss: () -> Void
     var onOpenSettings: () -> Void
 
+    @State private var appeared = false
+
+    private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+
     var body: some View {
-        VStack(spacing: 20) {
-            Text("welcome.title")
-                .font(.title2)
-                .bold()
+        VStack(spacing: 0) {
+            VStack(spacing: 20) {
+                // MARK: Hero Identity
+                VStack(spacing: 12) {
+                    if let appIcon = NSApp.applicationIconImage {
+                        Image(nsImage: appIcon)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 68, height: 68)
+                            .shadow(color: .black.opacity(0.32), radius: 14, y: 6)
+                    }
 
-            Text("welcome.body")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 420)
+                    VStack(spacing: 5) {
+                        Text("welcome.title")
+                            .font(.system(size: 24, weight: .bold))
+                            .tracking(-0.4)
 
-            MenuBarIllustration()
+                        Text("Fast Launch presets, window layouts, and auto-triggers — right from your menu bar.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 380)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
-            HStack(spacing: 12) {
-                Button("welcome.button.got_it") { onDismiss() }
-                    .keyboardShortcut(.defaultAction)
+                // MARK: Menu Bar Spotlight
+                MenuBarIllustration()
 
-                Button("welcome.button.open_settings") { onOpenSettings() }
-                    .buttonStyle(.borderedProminent)
+                // MARK: Core Capabilities
+                VStack(spacing: 0) {
+                    WelcomeFeatureRow(
+                        icon: "bolt.fill",
+                        title: "Fast Launch",
+                        subtitle: "Open your whole app stack and snap every window in one click.",
+                        shortcut: "⌥⌘1"
+                    )
+                    Divider()
+                        .opacity(0.35)
+                        .padding(.leading, 54)
+                    WelcomeFeatureRow(
+                        icon: "rectangle.3.group",
+                        title: "Window Layouts",
+                        subtitle: "Arrange windows into Halves, Thirds, Quads, or custom grids.",
+                        shortcut: "⌃⌘1"
+                    )
+                    Divider()
+                        .opacity(0.35)
+                        .padding(.leading, 54)
+                    WelcomeFeatureRow(
+                        icon: "calendar.badge.clock",
+                        title: "Auto-Triggers",
+                        subtitle: "Switch setups automatically by schedule, display, or calendar."
+                    )
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color.primary.opacity(0.045))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                )
             }
-            .padding(.top, 4)
+            .padding(.horizontal, 28)
+            .padding(.top, 28)
+            .padding(.bottom, 20)
+
+            Spacer(minLength: 0)
+
+            Divider()
+                .opacity(0.35)
+
+            // MARK: Footer Actions
+            HStack(spacing: 10) {
+                WelcomeSecondaryButton(title: "Open Settings", systemName: "gearshape") {
+                    onOpenSettings()
+                }
+
+                Spacer()
+
+                WelcomePrimaryButton(title: "Get Started") {
+                    onDismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+            .background(Color.primary.opacity(0.025))
         }
-        .padding(32)
-        .frame(width: 560, height: 420)
+        .frame(width: 520, height: 540)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 6)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.26)) {
+                appeared = true
+            }
+        }
+    }
+}
+
+private struct WelcomeFeatureRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    var shortcut: String? = nil
+
+    private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Self.accentBlue.opacity(0.16))
+                    .frame(width: 30, height: 30)
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.36, green: 0.66, blue: 1.0))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            if let shortcut {
+                Text(shortcut)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                    )
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+}
+
+private struct WelcomePrimaryButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(hovering ? Self.accentBlue.opacity(0.92) : Self.accentBlue)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.75)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct WelcomeSecondaryButton: View {
+    let title: String
+    let systemName: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: systemName)
+                    .font(.system(size: 12, weight: .medium))
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+            }
+            .foregroundStyle(.primary.opacity(0.9))
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.065))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(Color.primary.opacity(0.1), lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 

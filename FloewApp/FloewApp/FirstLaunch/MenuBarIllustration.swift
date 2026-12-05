@@ -1,109 +1,130 @@
 import SwiftUI
 
-/// Static SwiftUI illustration of a Mac menu bar with the FastLaunch icon highlighted
-/// on the right side and an animated arrow pointing up at it. Used by
-/// `FirstLaunchView` to show new users where to look.
+/// Sleek miniature macOS menu bar spotlight used inside `FirstLaunchView`.
 ///
-/// No image assets — everything is native SwiftUI, so it renders identically on
-/// every display regardless of resolution.
+/// Highlights Floew's menu bar icon and shows an anchored mini popover callout
+/// with a top caret directly beneath it, visually teaching where Floew lives.
 struct MenuBarIllustration: View {
-    @State private var arrowOffset: CGFloat = 0
-    @State private var ringOpacity: Double = 1.0
+    private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
     var body: some View {
-        VStack(spacing: 8) {
-            menuBarMock
-            arrowAndCaption
-        }
-        .frame(width: 460, height: 120)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                arrowOffset = -4
+        // Miniature macOS menu bar strip with caret callout anchored directly
+        // to the center of Floew's highlighted status icon.
+        HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Text("Floew")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.92))
+                Text("File")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary.opacity(0.75))
+                Text("Edit")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary.opacity(0.75))
+                Text("Window")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary.opacity(0.75))
             }
-            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                ringOpacity = 0.6
-            }
-        }
-    }
 
-    private var menuBarMock: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Material.bar)
-                .frame(height: 32)
-                .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
+            Spacer()
 
-            HStack(spacing: 12) {
-                // Left cluster: "FastLaunch" bold + dimmed menu titles
-                HStack(spacing: 10) {
-                    Text("Floew")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("File")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("Edit")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("Window")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 9) {
+                // Highlighted Floew menu bar icon (where the popover anchors)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Self.accentBlue.opacity(0.26))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Self.accentBlue.opacity(0.75), lineWidth: 1)
+                        )
+                        .frame(width: 24, height: 20)
+
+                    Image("MenuBarIcon")
+                        .renderingMode(.template)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 12, height: 12)
+                        .foregroundStyle(.primary)
+                }
+                .overlay(alignment: .top) {
+                    VStack(spacing: 0) {
+                        MiniPopoverCaret()
+                            .fill(Color.primary.opacity(0.1))
+                            .overlay(
+                                MiniPopoverCaret()
+                                    .stroke(Color.primary.opacity(0.15), lineWidth: 0.75)
+                            )
+                            .frame(width: 14, height: 7)
+                            .offset(y: 0.5)
+
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Self.accentBlue)
+                                .frame(width: 6, height: 6)
+                            Text("Click here anytime")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.primary.opacity(0.92))
+                        }
+                        .fixedSize()
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.primary.opacity(0.085))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Color.primary.opacity(0.13), lineWidth: 0.75)
+                        )
+                    }
+                    .offset(y: 27)
                 }
 
-                Spacer()
-
-                // Right cluster: fake system status items + highlighted FastLaunch icon
-                HStack(spacing: 10) {
-                    Image(systemName: "wifi")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "battery.100")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("Tue 3:42 PM")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    sceneStatusIcon
-                }
+                Image(systemName: "wifi")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary.opacity(0.8))
+                Image(systemName: "battery.100")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary.opacity(0.8))
+                Text("9:41")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary.opacity(0.85))
             }
-            .padding(.horizontal, 12)
         }
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.primary.opacity(0.075))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(Color.primary.opacity(0.11), lineWidth: 0.75)
+        )
+        .padding(.bottom, 36)
     }
+}
 
-    private var sceneStatusIcon: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .stroke(Color.accentColor, lineWidth: 1.5)
-                .opacity(ringOpacity)
-                .frame(width: 22, height: 22)
-
-            Image("MenuBarIcon")
-                .renderingMode(.template)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 13, height: 13)
-                .foregroundStyle(.primary)
-        }
-    }
-
-    private var arrowAndCaption: some View {
-        VStack(spacing: 2) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-            Text("welcome.illustration.caption")
-                .font(.caption)
-                .foregroundStyle(Color.accentColor)
-        }
-        .offset(y: arrowOffset)
-        // Align horizontally with the FastLaunch icon in the right cluster. The icon
-        // sits near the right edge; 460pt frame - ~22pt icon center - 12pt pad.
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, 20)
+private struct MiniPopoverCaret: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.midX, y: rect.minY),
+            control: CGPoint(x: rect.midX - 2, y: rect.maxY)
+        )
+        p.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.maxY),
+            control: CGPoint(x: rect.midX + 2, y: rect.maxY)
+        )
+        p.closeSubpath()
+        return p
     }
 }
 
 #Preview {
     MenuBarIllustration()
-        .padding()
-        .frame(width: 520, height: 160)
+        .padding(24)
+        .frame(width: 500)
 }
