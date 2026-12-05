@@ -13,6 +13,7 @@ struct WorkspacesTab: View {
     let calendarPermissionRequester: () async -> Bool
     @State private var selectedID: UUID?
     @State private var errorMessage: String?
+    @State private var autoSaveStatus: WorkspaceAutoSaveStatus = .idle
 
     private static let activeBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
@@ -29,10 +30,13 @@ struct WorkspacesTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            presetStrip
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
+            HStack(spacing: 12) {
+                presetStrip
+                autoSaveBadge
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
 
             Divider()
                 .opacity(0.4)
@@ -44,6 +48,9 @@ struct WorkspacesTab: View {
             if selectedID == nil {
                 selectedID = workspaceStore.workspaces.first?.id
             }
+        }
+        .onChange(of: selectedID) { _, _ in
+            autoSaveStatus = .idle
         }
         .onChange(of: workspaceStore.workspaces) { _, workspaces in
             if let id = selectedID, workspaces.contains(where: { $0.id == id }) {
@@ -122,6 +129,63 @@ struct WorkspacesTab: View {
     }
 
     @ViewBuilder
+    private var autoSaveBadge: some View {
+        if activeSelectionID != nil {
+            Group {
+                switch autoSaveStatus {
+                case .idle:
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle")
+                            .font(.system(size: 11))
+                        Text("Auto-save")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(.tertiary)
+                case .saving:
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 10.5))
+                        Text("Saving…")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                case .saved:
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                        Text("Saved")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(red: 0.22, green: 0.78, blue: 0.44))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color(red: 0.22, green: 0.78, blue: 0.44).opacity(0.14))
+                    )
+                case .error(let message):
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                        Text("Not saved")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color.red.opacity(0.14))
+                    )
+                    .help(message)
+                }
+            }
+            .fixedSize()
+            .animation(.easeInOut(duration: 0.16), value: autoSaveStatus)
+        }
+    }
+
+    @ViewBuilder
     private var detailPane: some View {
         if let id = activeSelectionID,
            let workspace = workspaceStore.workspaces.first(where: { $0.id == id }) {
@@ -129,7 +193,8 @@ struct WorkspacesTab: View {
                 workspace: workspace,
                 workspaceStore: workspaceStore,
                 layoutStore: layoutStore,
-                calendarPermissionRequester: calendarPermissionRequester
+                calendarPermissionRequester: calendarPermissionRequester,
+                saveStatus: $autoSaveStatus
             )
             .id(workspace.id)  // force re-init when selection changes so @State draft resets
         } else {

@@ -121,4 +121,77 @@ final class WorkspaceTests: XCTestCase {
                           isPresetSeed: false, isModified: false)
         XCTAssertEqual(w.id, w.id) // Identifiable compiles
     }
+
+    func testAutoSaveModeClassifiesTextVsDiscreteEdits() {
+        let layoutA = UUID()
+        let layoutB = UUID()
+        let base = Workspace(
+            name: "Coding",
+            iconName: "terminal.fill",
+            layoutID: layoutA,
+            appsToLaunch: ["com.apple.Safari"],
+            focusMode: FocusModeReference(shortcutNameOn: "Work On", shortcutNameOff: nil),
+            triggers: [
+                .calendarEvent(keywordContains: "Standup"),
+                .monitorConnect(displayName: "Studio Display"),
+            ],
+            isPinned: false
+        )
+
+        // Identical workspace -> no-op
+        XCTAssertEqual(base.autoSaveMode(comparedTo: base), .none)
+
+        // Text-only edits -> debounced
+        var renamed = base
+        renamed.name = "Coding 2"
+        XCTAssertEqual(renamed.autoSaveMode(comparedTo: base), .debounced)
+
+        var focusEdited = base
+        focusEdited.focusMode = FocusModeReference(shortcutNameOn: "Deep Work", shortcutNameOff: "Work Off")
+        XCTAssertEqual(focusEdited.autoSaveMode(comparedTo: base), .debounced)
+
+        var calendarKeywordEdited = base
+        calendarKeywordEdited.triggers[0] = .calendarEvent(keywordContains: "Daily Standup")
+        XCTAssertEqual(calendarKeywordEdited.autoSaveMode(comparedTo: base), .debounced)
+
+        var monitorNameEdited = base
+        monitorNameEdited.triggers[1] = .monitorConnect(displayName: "DELL U2723QE")
+        XCTAssertEqual(monitorNameEdited.autoSaveMode(comparedTo: base), .debounced)
+
+        // Discrete control edits -> immediate
+        var iconChanged = base
+        iconChanged.iconName = "flame.fill"
+        XCTAssertEqual(iconChanged.autoSaveMode(comparedTo: base), .immediate)
+
+        var pinned = base
+        pinned.isPinned = true
+        XCTAssertEqual(pinned.autoSaveMode(comparedTo: base), .immediate)
+
+        var layoutChanged = base
+        layoutChanged.layoutID = layoutB
+        XCTAssertEqual(layoutChanged.autoSaveMode(comparedTo: base), .immediate)
+
+        var appAdded = base
+        appAdded.appsToLaunch.append("com.apple.dt.Xcode")
+        XCTAssertEqual(appAdded.autoSaveMode(comparedTo: base), .immediate)
+
+        var hotkeySet = base
+        hotkeySet.hotkey = HotkeyBinding(keyCode: 18, modifiers: [.command, .option])
+        XCTAssertEqual(hotkeySet.autoSaveMode(comparedTo: base), .immediate)
+
+        var triggerAdded = base
+        triggerAdded.triggers.append(.timeOfDay(weekdayMask: .weekdays, hour: 9, minute: 0))
+        XCTAssertEqual(triggerAdded.autoSaveMode(comparedTo: base), .immediate)
+
+        var triggerKindChanged = base
+        triggerKindChanged.triggers[0] = .manual
+        XCTAssertEqual(triggerKindChanged.triggers.count, base.triggers.count)
+        XCTAssertEqual(triggerKindChanged.autoSaveMode(comparedTo: base), .immediate)
+
+        // Combined text + discrete edit -> immediate wins
+        var renamedAndPinned = base
+        renamedAndPinned.name = "Focus"
+        renamedAndPinned.isPinned = true
+        XCTAssertEqual(renamedAndPinned.autoSaveMode(comparedTo: base), .immediate)
+    }
 }

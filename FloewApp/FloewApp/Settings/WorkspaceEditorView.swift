@@ -1,49 +1,61 @@
+import AppKit
 import SwiftUI
 import FloewCore
 
+/// Live persistence indicator shared between `WorkspaceEditorView` and the
+/// pinned header strip in `WorkspacesTab`.
+enum WorkspaceAutoSaveStatus: Equatable {
+    case idle
+    case saving
+    case saved
+    case error(String)
+}
+
 /// Workspace editor — basics (name / layout / hotkey), apps (launch / quit),
-/// focus (Shortcut names), and triggers. Saved to the store via
-/// `WorkspaceStoreViewModel.update(_:)` which enforces strict update semantics
-/// (throws on missing ID) and cross-store hotkey conflict detection.
+/// focus (Shortcut names), and triggers. Changes auto-save to `WorkspaceStore`
+/// immediately for discrete controls (icon, pin, layout, hotkey, apps, triggers)
+/// and after a short 250 ms coalesce for free-text typing (flushed on Return
+/// and view disappear).
 ///
 /// Interpolated error messages use `String(format: String(localized:), arg)`
 /// per Cross-cutting §1 — the catalog key carries a `%@` placeholder.
 struct WorkspaceEditorView: View {
+    let workspace: Workspace
     @State private var draft: Workspace
-    /// Last-saved snapshot. `draft != savedBaseline` ⇒ unsaved changes ⇒
-    /// Save button is enabled. After a successful save the baseline is
-    /// promoted to `draft` so the button disables again.
+    /// Last-committed snapshot in `WorkspaceStore`. Used to classify edit
+    /// cadence and ignore redundant echoes when the store republishes.
     @State private var savedBaseline: Workspace
-    /// Set to true on successful save, cleared 2 s later (or on next
-    /// edit). Drives the "Saved ✓" feedback that flashes next to the
-    /// Save button so users no longer guess whether the click registered.
-    @State private var justSaved: Bool = false
+    @State private var debounceTask: Task<Void, Never>?
+    @State private var savedBadgeTask: Task<Void, Never>?
     let originalID: UUID
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
     let calendarPermissionRequester: () async -> Bool
+    @Binding var saveStatus: WorkspaceAutoSaveStatus
     @State private var saveError: String?
 
     init(
         workspace: Workspace,
         workspaceStore: WorkspaceStoreViewModel,
         layoutStore: LayoutStoreViewModel,
-        calendarPermissionRequester: @escaping () async -> Bool = { true }
+        calendarPermissionRequester: @escaping () async -> Bool = { true },
+        saveStatus: Binding<WorkspaceAutoSaveStatus> = .constant(.idle)
     ) {
+        self.workspace = workspace
         self._draft = State(initialValue: workspace)
         self._savedBaseline = State(initialValue: workspace)
         self.originalID = workspace.id
         self.workspaceStore = workspaceStore
         self.layoutStore = layoutStore
         self.calendarPermissionRequester = calendarPermissionRequester
+        self._saveStatus = saveStatus
     }
-
-    private var isDirty: Bool { draft != savedBaseline }
 
     var body: some View {
         Form {
             Section("workspace.editor.section.basics") {
                 TextField("workspace.editor.name", text: $draft.name)
+                    .onSubmit(flushPendingSave)
                 Toggle("Pin to top of Fast Launch", isOn: $draft.isPinned)
                 PresetIconPicker(
                     selectedIcon: $draft.iconName,
@@ -54,6 +66,15 @@ struct WorkspaceEditorView: View {
                     layoutStore: layoutStore
                 )
                 HotkeyField(chord: $draft.hotkey)
+                if let err = saveError {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                        Text(err)
+                            .font(.caption)
+                    }
+                    .foregroundStyle(.red)
+                }
             }
             Section("workspace.editor.section.displays") {
                 DisplayLayoutsEditor(
@@ -102,6 +123,7 @@ struct WorkspaceEditorView: View {
                         }
                     )
                 )
+                .onSubmit(flushPendingSave)
                 TextField(
                     "workspace.editor.focus.shortcut_off",
                     text: .init(
@@ -113,6 +135,7 @@ struct WorkspaceEditorView: View {
                         }
                     )
                 )
+                .onSubmit(flushPendingSave)
                 Text("workspace.editor.focus.hint").font(.caption).foregroundStyle(.secondary)
             }
             Section("workspace.editor.section.triggers") {
@@ -121,34 +144,29 @@ struct WorkspaceEditorView: View {
                     calendarPermissionRequester: calendarPermissionRequester
                 )
             }
-            if let err = saveError {
-                Text(err).foregroundStyle(.red).font(.caption)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                if justSaved && !isDirty {
-                    Label("workspace.editor.saved", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.caption)
-                        .transition(.opacity)
-                } else if isDirty {
-                    Text("workspace.editor.unsaved")
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                        .transition(.opacity)
-                }
-                Button("workspace.editor.save", action: save)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!isDirty)
-            }
-            .animation(.easeInOut(duration: 0.18), value: justSaved)
-            .animation(.easeInOut(duration: 0.18), value: isDirty)
         }
         .formStyle(.grouped)
-        .onChange(of: draft) { _, _ in
-            // Editing while the "Saved" badge is still up — drop it so
-            // the user can't mistake unsaved edits for saved state.
-            if justSaved { justSaved = false }
+        .onChange(of: draft) { _, newValue in
+            handleDraftChange(newValue)
+        }
+        .onChange(of: workspace) { _, external in
+            syncExternalUpdate(external)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+            flushPendingSave()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            flushPendingSave()
+        }
+        .onDisappear {
+            debounceTask?.cancel()
+            debounceTask = nil
+            savedBadgeTask?.cancel()
+            savedBadgeTask = nil
+            if draft != savedBaseline,
+               workspaceStore.store.workspaces.contains(where: { $0.id == originalID }) {
+                try? workspaceStore.update(draft)
+            }
         }
     }
 
@@ -168,23 +186,86 @@ struct WorkspaceEditorView: View {
         )
     }
 
-    private func save() {
+    private func handleDraftChange(_ newValue: Workspace) {
+        switch newValue.autoSaveMode(comparedTo: savedBaseline) {
+        case .none:
+            debounceTask?.cancel()
+            debounceTask = nil
+            if saveStatus == .saving {
+                saveStatus = .idle
+            }
+        case .immediate:
+            debounceTask?.cancel()
+            debounceTask = nil
+            commitSave(newValue)
+        case .debounced:
+            saveStatus = .saving
+            debounceTask?.cancel()
+            debounceTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                commitSave(draft)
+            }
+        }
+    }
+
+    private func flushPendingSave() {
+        debounceTask?.cancel()
+        debounceTask = nil
+        commitSave(draft)
+    }
+
+    private func syncExternalUpdate(_ external: Workspace) {
+        guard external != savedBaseline else { return }
+        if draft == savedBaseline {
+            savedBaseline = external
+            draft = external
+        } else if external.isPinned != savedBaseline.isPinned {
+            // Preserve active text typing while mirroring menu-bar pin toggles.
+            savedBaseline.isPinned = external.isPinned
+            draft.isPinned = external.isPinned
+        }
+    }
+
+    private func commitSave(_ candidate: Workspace) {
+        guard candidate != savedBaseline else {
+            if saveStatus == .saving { saveStatus = .idle }
+            return
+        }
         do {
-            try workspaceStore.update(draft)
+            try workspaceStore.update(candidate)
+            let persisted = workspaceStore.store.workspaces.first(where: { $0.id == originalID }) ?? candidate
             saveError = nil
-            savedBaseline = draft
-            justSaved = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2))
-                // Only clear if no further edit has already cleared it.
-                if justSaved { justSaved = false }
+            savedBaseline = persisted
+            if draft != persisted {
+                draft = persisted
+            }
+            saveStatus = .saved
+            savedBadgeTask?.cancel()
+            savedBadgeTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1800))
+                guard !Task.isCancelled else { return }
+                if saveStatus == .saved {
+                    saveStatus = .idle
+                }
             }
         } catch WorkspaceStoreError.hotkeyConflict(let resource) {
-            saveError = String(format: String(localized: "workspace.editor.error.hotkey_conflict"), resource)
+            let message = String(format: String(localized: "workspace.editor.error.hotkey_conflict"), resource)
+            saveError = message
+            saveStatus = .error(message)
+            // Revert only the conflicting shortcut so other edits stay valid and keep auto-saving.
+            if draft.hotkey != savedBaseline.hotkey {
+                draft.hotkey = savedBaseline.hotkey
+            }
         } catch WorkspaceStoreError.notFound(let id) {
-            saveError = String(format: String(localized: "workspace.editor.error.not_found"), id.uuidString)
+            if workspaceStore.store.workspaces.contains(where: { $0.id == originalID }) {
+                let message = String(format: String(localized: "workspace.editor.error.not_found"), id.uuidString)
+                saveError = message
+                saveStatus = .error(message)
+            }
         } catch {
             saveError = error.localizedDescription
+            saveStatus = .error(error.localizedDescription)
         }
     }
 

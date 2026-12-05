@@ -95,6 +95,56 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         workspaces.filter(\.isPinned) + workspaces.filter { !$0.isPinned }
     }
 
+    /// How an editor change to a `Workspace` should be persisted.
+    public enum AutoSaveMode: Equatable, Sendable {
+        case none
+        case immediate
+        case debounced
+    }
+
+    /// Classifies transitioning from `previous` to `self` so discrete controls
+    /// (icons, toggles, layouts, hotkeys, app lists, adding/removing triggers)
+    /// save right away while free-text typing (`name`, `focusMode`, trigger text)
+    /// coalesces briefly before hitting disk.
+    public func autoSaveMode(comparedTo previous: Workspace) -> AutoSaveMode {
+        if self == previous { return .none }
+
+        let discreteChanged =
+            id != previous.id ||
+            iconName != previous.iconName ||
+            layoutID != previous.layoutID ||
+            assignedDesktop != previous.assignedDesktop ||
+            pinnedApps != previous.pinnedApps ||
+            appsToLaunch != previous.appsToLaunch ||
+            appsToQuit != previous.appsToQuit ||
+            enforcementMode != previous.enforcementMode ||
+            hotkey != previous.hotkey ||
+            displayLayouts != previous.displayLayouts ||
+            isPinned != previous.isPinned ||
+            !Self.triggersDifferOnlyInText(triggers, previous.triggers)
+
+        return discreteChanged ? .immediate : .debounced
+    }
+
+    private static func triggersDifferOnlyInText(
+        _ lhs: [WorkspaceTrigger],
+        _ rhs: [WorkspaceTrigger]
+    ) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for (a, b) in zip(lhs, rhs) {
+            if a == b { continue }
+            switch (a, b) {
+            case (.monitorConnect, .monitorConnect),
+                 (.monitorDisconnect, .monitorDisconnect),
+                 (.calendarEvent, .calendarEvent):
+                continue
+            default:
+                return false
+            }
+        }
+        return true
+    }
+
     /// Returns the layout ID to use for a given display name.
     /// If the display has an explicit assignment in `displayLayouts`, that ID
     /// is returned; otherwise falls back to the workspace's primary `layoutID`.
