@@ -36,7 +36,7 @@ struct SettingsRoot: View {
 
         var symbol: String {
             switch self {
-            case .workspaces:  return "bolt.fill"
+            case .workspaces:  return "play.square.stack.fill"
             case .layouts:     return "rectangle.split.2x2"
             case .interaction: return "hand.draw"
             case .hotkeys:     return "command"

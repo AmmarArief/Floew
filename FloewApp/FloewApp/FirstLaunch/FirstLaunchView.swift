@@ -29,7 +29,7 @@ struct FirstLaunchView: View {
                             .font(.system(size: 24, weight: .bold))
                             .tracking(-0.4)
 
-                        Text("Fast Launch presets, window layouts, and auto-triggers — right from your menu bar.")
+                        Text("Fast Launch presets, window layouts, and quick controls — right from your menu bar.")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -44,7 +44,7 @@ struct FirstLaunchView: View {
                 // MARK: Core Capabilities
                 VStack(spacing: 0) {
                     WelcomeFeatureRow(
-                        icon: "bolt.fill",
+                        icon: "play.square.stack.fill",
                         title: "Fast Launch",
                         subtitle: "Open your whole app stack and snap every window in one click.",
                         shortcut: "⌥⌘1"
@@ -53,7 +53,7 @@ struct FirstLaunchView: View {
                         .opacity(0.35)
                         .padding(.leading, 54)
                     WelcomeFeatureRow(
-                        icon: "rectangle.3.group",
+                        icon: "rectangle.split.2x2",
                         title: "Window Layouts",
                         subtitle: "Arrange windows into Halves, Thirds, Quads, or custom grids.",
                         shortcut: "⌃⌘1"
@@ -62,9 +62,9 @@ struct FirstLaunchView: View {
                         .opacity(0.35)
                         .padding(.leading, 54)
                     WelcomeFeatureRow(
-                        icon: "calendar.badge.clock",
-                        title: "Auto-Triggers",
-                        subtitle: "Switch setups automatically by schedule, display, or calendar."
+                        icon: "switch.2",
+                        title: "Quick Controls",
+                        subtitle: "Tune animation speed, drag-to-swap, Dock clearance, or pause anytime."
                     )
                 }
                 .background(

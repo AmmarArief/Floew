@@ -11,35 +11,39 @@ struct MenuBarContentView: View {
     private enum MenuTab: String, CaseIterable, Identifiable {
         case fastLaunch
         case layouts
-        case triggers
         case controls
 
         var id: String { rawValue }
 
         var icon: String {
             switch self {
-            case .fastLaunch: return "bolt.fill"
-            case .layouts:    return "rectangle.3.group"
-            case .triggers:   return "calendar.badge.clock"
-            case .controls:   return "slider.horizontal.3"
+            case .fastLaunch: return "play.square.stack.fill"
+            case .layouts:    return "rectangle.split.2x2"
+            case .controls:   return "switch.2"
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .fastLaunch: return "Launch"
+            case .layouts:    return "Layouts"
+            case .controls:   return "Controls"
             }
         }
 
         var tooltip: String {
             switch self {
-            case .fastLaunch: return "Fast Launch"
-            case .layouts:    return "Layouts"
-            case .triggers:   return "Auto-Triggers"
-            case .controls:   return "Controls"
+            case .fastLaunch: return "Fast Launch presets"
+            case .layouts:    return "Window Layouts"
+            case .controls:   return "Quick Controls"
             }
         }
 
         var sectionTitle: String {
             switch self {
             case .fastLaunch: return "FAST LAUNCH"
-            case .layouts:    return "LAYOUTS"
-            case .triggers:   return "AUTO-TRIGGERS"
-            case .controls:   return "CONTROLS"
+            case .layouts:    return "WINDOW LAYOUTS"
+            case .controls:   return "QUICK CONTROLS"
             }
         }
     }
@@ -106,7 +110,6 @@ struct MenuBarContentView: View {
                 switch selectedTab {
                 case .fastLaunch: fastLaunchCard
                 case .layouts:    layoutsCard
-                case .triggers:   triggersCard
                 case .controls:   controlsCard
                 }
             }
@@ -138,8 +141,9 @@ struct MenuBarContentView: View {
     private var tabBar: some View {
         HStack(spacing: 3) {
             ForEach(MenuTab.allCases) { tab in
-                TabBarIconButton(
+                TabBarSegmentButton(
                     systemName: tab.icon,
+                    label: tab.label,
                     tooltip: tab.tooltip,
                     isSelected: selectedTab == tab,
                     namespace: tabIndicatorNS
@@ -461,187 +465,80 @@ struct MenuBarContentView: View {
         return "Active until you turn it off"
     }
 
-    // MARK: - Tab 3: Auto-Triggers
+    // MARK: - Tab 3: Quick Controls
 
-    private struct TriggerItem: Identifiable {
-        let id: String
-        let presetName: String
-        let icon: String
-        let title: String
-        let detail: String
+    private struct AnimationSpeedPreset: Identifiable {
+        let ms: Int
+        let label: String
+        var id: Int { ms }
     }
 
-    private var configuredTriggers: [TriggerItem] {
-        var items: [TriggerItem] = []
-        for ws in workspaceStore.workspaces {
-            for (idx, trigger) in ws.triggers.enumerated() {
-                switch trigger {
-                case .manual:
-                    continue
-                case .monitorConnect(let display):
-                    items.append(TriggerItem(
-                        id: "\(ws.id)-mc-\(idx)",
-                        presetName: ws.name,
-                        icon: "display",
-                        title: "Monitor connected",
-                        detail: display.isEmpty ? "Any external display" : display
-                    ))
-                case .monitorDisconnect(let display):
-                    items.append(TriggerItem(
-                        id: "\(ws.id)-md-\(idx)",
-                        presetName: ws.name,
-                        icon: "laptopcomputer",
-                        title: "Monitor disconnected",
-                        detail: display.isEmpty ? "Any external display" : display
-                    ))
-                case .timeOfDay(_, let hour, let minute):
-                    items.append(TriggerItem(
-                        id: "\(ws.id)-t-\(idx)",
-                        presetName: ws.name,
-                        icon: "clock",
-                        title: String(format: "%02d:%02d schedule", hour, minute),
-                        detail: "Scheduled launch"
-                    ))
-                case .calendarEvent(let keyword):
-                    items.append(TriggerItem(
-                        id: "\(ws.id)-c-\(idx)",
-                        presetName: ws.name,
-                        icon: "calendar",
-                        title: "Calendar event",
-                        detail: keyword.isEmpty ? "Any event" : "Contains \"\(keyword)\""
-                    ))
-                }
-            }
-        }
-        return items
-    }
-
-    private var triggersCard: some View {
-        PanelCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(coordinator.freeMode ? "Auto-triggers paused" : "Auto-triggers armed")
-                        .font(.system(size: 12, weight: .medium))
-                    Spacer()
-                    Toggle("", isOn: tilingActiveBinding)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .tint(Self.activePillBlue)
-                }
-
-                let triggers = configuredTriggers
-                if triggers.isEmpty {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("Run presets automatically")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.primary.opacity(0.9))
-                        VStack(alignment: .leading, spacing: 5) {
-                            triggerExplainRow(icon: "display", text: "Monitor — when a display connects or disconnects")
-                            triggerExplainRow(icon: "clock", text: "Schedule — at a chosen time & weekday")
-                            triggerExplainRow(icon: "calendar", text: "Calendar — when a matching event starts")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-                } else {
-                    VStack(spacing: 6) {
-                        ForEach(triggers) { item in
-                            HStack(spacing: 8) {
-                                Image(systemName: item.icon)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Self.activePillBlue)
-                                    .frame(width: 18)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.title)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .lineLimit(1)
-                                    Text(item.detail)
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Text(item.presetName)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.primary.opacity(0.85))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        Capsule().fill(Color.primary.opacity(0.08))
-                                    )
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                        }
-                    }
-                }
-
-                CardDivider()
-
-                Button {
-                    closePanel()
-                    appDelegate.openSettings(tab: .workspaces)
-                } label: {
-                    HStack {
-                        Text("Configure triggers in Settings")
-                            .font(.system(size: 11.5, weight: .medium))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(.primary.opacity(0.88))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    // MARK: - Tab 4: Controls
+    private static let animationSpeedPresets: [AnimationSpeedPreset] = [
+        AnimationSpeedPreset(ms: 150, label: "Fast"),
+        AnimationSpeedPreset(ms: 250, label: "Normal"),
+        AnimationSpeedPreset(ms: 350, label: "Smooth"),
+        AnimationSpeedPreset(ms: 450, label: "Slow"),
+    ]
 
     private var controlsCard: some View {
         PanelCard {
             VStack(alignment: .leading, spacing: 10) {
-                compactToggleRow(
-                    title: "Free Mode",
-                    subtitle: "Pause hotkeys, tiling & triggers",
-                    isOn: $coordinator.freeMode
+                controlToggleRow(
+                    icon: coordinator.freeMode ? "pause.circle.fill" : "power.circle.fill",
+                    iconTint: coordinator.freeMode
+                        ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                        : Self.activePillBlue,
+                    title: "Floew active",
+                    statusPill: coordinator.freeMode ? "Paused" : "On",
+                    statusTint: coordinator.freeMode
+                        ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                        : Color(red: 0.22, green: 0.78, blue: 0.44),
+                    subtitle: "Turn off to temporarily pause all shortcuts and window snapping.",
+                    isOn: tilingActiveBinding
                 )
 
                 CardDivider()
 
-                VStack(alignment: .leading, spacing: 7) {
-                    compactToggleRow(
-                        title: "Smooth animations",
-                        subtitle: "Animate windows into layout slots",
+                VStack(alignment: .leading, spacing: 8) {
+                    controlToggleRow(
+                        icon: "wand.and.stars",
+                        iconTint: Self.activePillBlue,
+                        title: "Window animation",
+                        subtitle: "Glide windows smoothly into slots instead of jumping instantly.",
                         isOn: animationEnabledBinding
                     )
 
                     if settingsStore.animation.enabled {
                         HStack(spacing: 5) {
-                            ForEach([150, 250, 350, 450], id: \.self) { ms in
-                                let selected = settingsStore.animation.durationMs == ms
+                            ForEach(Self.animationSpeedPresets) { preset in
+                                let selected = settingsStore.animation.durationMs == preset.ms
                                 Button {
                                     let current = settingsStore.animation
                                     try? settingsStore.store.setAnimation(
-                                        AnimationConfig(enabled: true, durationMs: ms, easing: current.easing)
+                                        AnimationConfig(enabled: true, durationMs: preset.ms, easing: current.easing)
                                     )
                                 } label: {
-                                    Text("\(ms)ms")
-                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 5)
-                                        .foregroundStyle(selected ? .white : .primary.opacity(0.85))
-                                        .background(
-                                            Capsule()
-                                                .fill(selected ? Self.activePillBlue : Color.primary.opacity(0.08))
-                                        )
+                                    VStack(spacing: 1) {
+                                        Text(preset.label)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                        Text("\(preset.ms)ms")
+                                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                                            .opacity(selected ? 0.85 : 0.6)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .foregroundStyle(selected ? .white : .primary.opacity(0.85))
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(selected ? Self.activePillBlue : Color.primary.opacity(0.075))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(
+                                                selected ? Color.white.opacity(0.18) : Color.primary.opacity(0.08),
+                                                lineWidth: 0.75
+                                            )
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -651,17 +548,21 @@ struct MenuBarContentView: View {
 
                 CardDivider()
 
-                compactToggleRow(
-                    title: "Drag-to-swap & seam resize",
-                    subtitle: "Rearrange tiled windows with mouse",
+                controlToggleRow(
+                    icon: "arrow.left.arrow.right.square",
+                    iconTint: Self.activePillBlue,
+                    title: "Drag to swap & resize",
+                    subtitle: "Drop a window onto another to swap slots, or drag the edge between them.",
                     isOn: dragSwapEnabledBinding
                 )
 
                 CardDivider()
 
-                compactToggleRow(
-                    title: "Reserve Dock space",
-                    subtitle: "Keep bottom margin so Dock never covers windows",
+                controlToggleRow(
+                    icon: "dock.rectangle",
+                    iconTint: Self.activePillBlue,
+                    title: "Keep gap for Dock",
+                    subtitle: "Leave bottom clearance on all screens so the Dock never covers windows.",
                     isOn: dockReserveBinding
                 )
 
@@ -672,7 +573,7 @@ struct MenuBarContentView: View {
                     appDelegate.openSettings(tab: .interaction)
                 } label: {
                     HStack {
-                        Text("Animation & interaction settings")
+                        Text("More interaction settings")
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -828,17 +729,57 @@ struct MenuBarContentView: View {
 
     // MARK: - Helpers & Bindings
 
-    private func triggerExplainRow(icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(Self.activePillBlue)
-                .frame(width: 14, height: 14)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func controlToggleRow(
+        icon: String,
+        iconTint: Color,
+        title: String,
+        statusPill: String? = nil,
+        statusTint: Color = .secondary,
+        subtitle: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(iconTint.opacity(0.16))
+                    .frame(width: 26, height: 26)
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(iconTint == Self.activePillBlue ? Color(red: 0.36, green: 0.66, blue: 1.0) : iconTint)
+            }
+            .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    if let statusPill {
+                        Text(statusPill)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(statusTint)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule()
+                                    .fill(statusTint.opacity(0.16))
+                            )
+                    }
+                }
+                Text(subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 6)
+
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .tint(Self.activePillBlue)
+                .padding(.top, 3)
         }
     }
 
@@ -1026,8 +967,9 @@ private struct CardDivider: View {
     }
 }
 
-private struct TabBarIconButton: View {
+private struct TabBarSegmentButton: View {
     let systemName: String
+    let label: String
     let tooltip: String
     let isSelected: Bool
     let namespace: Namespace.ID
@@ -1047,12 +989,21 @@ private struct TabBarIconButton: View {
                         .fill(Color.primary.opacity(0.07))
                 }
 
-                Image(systemName: systemName)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(isSelected ? Color(red: 0.32, green: 0.64, blue: 1.0) : Color.primary.opacity(0.62))
+                HStack(spacing: 4.5) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(label)
+                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(
+                    isSelected
+                        ? Color(red: 0.36, green: 0.66, blue: 1.0)
+                        : Color.primary.opacity(0.68)
+                )
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 26)
+            .frame(height: 27)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
