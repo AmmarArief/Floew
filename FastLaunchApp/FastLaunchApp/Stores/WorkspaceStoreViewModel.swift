@@ -40,6 +40,12 @@ final class WorkspaceStoreViewModel: ObservableObject {
     func insert(_ workspace: Workspace) throws { try store.insert(workspace) }
     func delete(id: UUID) throws { try store.delete(id: id) }
 
+    func togglePinned(id: UUID) throws {
+        guard var target = store.workspaces.first(where: { $0.id == id }) else { return }
+        target.isPinned.toggle()
+        try store.update(target)
+    }
+
     /// Duplicate-with-fresh-UUID helper. Clears hotkey and triggers so the new
     /// Workspace never collides with its source on the first save.
     func duplicate(id: UUID) throws {

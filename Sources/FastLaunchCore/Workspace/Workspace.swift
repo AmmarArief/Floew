@@ -49,6 +49,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
     /// `layoutID` to the screen under the mouse. Screens not listed here fall
     /// back to `layoutID`.
     public var displayLayouts: [DisplayLayoutAssignment]
+    public var isPinned: Bool
     public var isPresetSeed: Bool
     public var isModified: Bool
 
@@ -66,6 +67,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         hotkey: HotkeyBinding? = nil,
         triggers: [WorkspaceTrigger] = [],
         displayLayouts: [DisplayLayoutAssignment] = [],
+        isPinned: Bool = false,
         isPresetSeed: Bool = false,
         isModified: Bool = false
     ) {
@@ -82,8 +84,15 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         self.hotkey = hotkey
         self.triggers = triggers
         self.displayLayouts = displayLayouts
+        self.isPinned = isPinned
         self.isPresetSeed = isPresetSeed
         self.isModified = isModified
+    }
+
+    /// Returns workspaces with pinned/starred items first while preserving
+    /// original relative order within each group.
+    public static func sortedWithPinnedFirst(_ workspaces: [Workspace]) -> [Workspace] {
+        workspaces.filter(\.isPinned) + workspaces.filter { !$0.isPinned }
     }
 
     /// Returns the layout ID to use for a given display name.
@@ -136,6 +145,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         case hotkey
         case triggers
         case displayLayouts
+        case isPinned
         case isPresetSeed
         case isModified
     }
@@ -161,6 +171,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
             [DisplayLayoutAssignment].self,
             forKey: .displayLayouts
         ) ?? []
+        self.isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         self.isPresetSeed = try c.decodeIfPresent(Bool.self, forKey: .isPresetSeed) ?? false
         self.isModified = try c.decodeIfPresent(Bool.self, forKey: .isModified) ?? false
     }
@@ -180,6 +191,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(hotkey, forKey: .hotkey)
         try c.encode(triggers, forKey: .triggers)
         try c.encode(displayLayouts, forKey: .displayLayouts)
+        try c.encode(isPinned, forKey: .isPinned)
         try c.encode(isPresetSeed, forKey: .isPresetSeed)
         try c.encode(isModified, forKey: .isModified)
     }

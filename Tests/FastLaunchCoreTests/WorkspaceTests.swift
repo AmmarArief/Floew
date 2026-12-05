@@ -98,6 +98,22 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(codingDefault.resolvedIconName, "terminal.fill")
     }
 
+    func testPinnedRoundTripAndStableSorting() throws {
+        let layoutID = UUID()
+        let unpinnedA = Workspace(name: "Alpha", layoutID: layoutID)
+        let pinnedB = Workspace(name: "Beta", layoutID: layoutID, isPinned: true)
+        let unpinnedC = Workspace(name: "Gamma", layoutID: layoutID)
+        let pinnedD = Workspace(name: "Delta", layoutID: layoutID, isPinned: true)
+
+        let data = try JSONEncoder().encode(pinnedB)
+        let decoded = try JSONDecoder().decode(Workspace.self, from: data)
+        XCTAssertTrue(decoded.isPinned)
+        XCTAssertFalse(unpinnedA.isPinned)
+
+        let sorted = Workspace.sortedWithPinnedFirst([unpinnedA, pinnedB, unpinnedC, pinnedD])
+        XCTAssertEqual(sorted.map(\.name), ["Beta", "Delta", "Alpha", "Gamma"])
+    }
+
     func testIdentifiableConformance() {
         let w = Workspace(id: UUID(), name: "X", layoutID: UUID(),
                           appsToLaunch: [], appsToQuit: [],

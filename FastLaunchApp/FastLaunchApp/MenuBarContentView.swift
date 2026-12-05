@@ -159,16 +159,20 @@ struct MenuBarContentView: View {
 
     // MARK: - Tab 1 (Default): FastLaunch
 
+    private var sortedPresets: [Workspace] {
+        Workspace.sortedWithPinnedFirst(workspaceStore.workspaces)
+    }
+
     private var focusedPreset: Workspace? {
         if let id = inspectedPresetID,
-           let match = workspaceStore.workspaces.first(where: { $0.id == id }) {
+           let match = sortedPresets.first(where: { $0.id == id }) {
             return match
         }
         if let activeID = workspaceStore.activeWorkspaceID,
-           let active = workspaceStore.workspaces.first(where: { $0.id == activeID }) {
+           let active = sortedPresets.first(where: { $0.id == activeID }) {
             return active
         }
-        return workspaceStore.workspaces.first
+        return sortedPresets.first
     }
 
     private var fastLaunchCard: some View {
@@ -200,8 +204,9 @@ struct MenuBarContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                 } else {
+                    let presets = sortedPresets
                     let presetList = VStack(spacing: 6) {
-                        ForEach(workspaceStore.workspaces) { preset in
+                        ForEach(presets) { preset in
                             let isInspected = focusedPreset?.id == preset.id
                             let isRunningPreset = !coordinator.freeMode && workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
@@ -218,6 +223,11 @@ struct MenuBarContentView: View {
                                         inspectedPresetID = preset.id
                                     }
                                 },
+                                onTogglePin: {
+                                    withAnimation(.easeOut(duration: 0.18)) {
+                                        try? workspaceStore.togglePinned(id: preset.id)
+                                    }
+                                },
                                 onRun: {
                                     inspectedPresetID = preset.id
                                     activate(workspace: preset)
@@ -226,11 +236,12 @@ struct MenuBarContentView: View {
                         }
                     }
 
-                    if workspaceStore.workspaces.count > 3 {
-                        ScrollView(.vertical, showsIndicators: false) {
+                    if presets.count > 4 {
+                        ScrollView(.vertical, showsIndicators: true) {
                             presetList
+                                .padding(.trailing, 2)
                         }
-                        .frame(maxHeight: 148)
+                        .frame(height: 184)
                     } else {
                         presetList
                     }
@@ -296,10 +307,11 @@ struct MenuBarContentView: View {
                 }
 
                 if apps.count > 5 {
-                    ScrollView(.vertical, showsIndicators: false) {
+                    ScrollView(.vertical, showsIndicators: true) {
                         appRows
+                            .padding(.trailing, 2)
                     }
-                    .frame(maxHeight: 142)
+                    .frame(height: 145)
                 } else {
                     appRows
                 }
@@ -391,15 +403,10 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var layoutChipsSection: some View {
-        let columns = [
-            GridItem(.flexible(), spacing: 6),
-            GridItem(.flexible(), spacing: 6)
-        ]
-
-        let grid = LazyVGrid(columns: columns, spacing: 6) {
+        let list = VStack(spacing: 5) {
             ForEach(layoutStore.layouts) { layout in
                 let isActive = !coordinator.freeMode && coordinator.activeLayoutID == layout.id
-                LayoutChipButton(
+                LayoutOptionRow(
                     layout: layout,
                     isSelected: isActive,
                     isDisabled: coordinator.freeMode
@@ -409,14 +416,17 @@ struct MenuBarContentView: View {
             }
         }
 
-        if layoutStore.layouts.count > 8 {
-            ScrollView(.vertical, showsIndicators: false) {
-                grid
+        // MenuBarExtra(.window) collapses ScrollViews that only specify `maxHeight`
+        // to 0pt, so give scrollable lists an explicit `height`.
+        if layoutStore.layouts.count > 6 {
+            ScrollView(.vertical, showsIndicators: true) {
+                list
                     .padding(.vertical, 1)
+                    .padding(.trailing, 2)
             }
-            .frame(maxHeight: 168)
+            .frame(height: 214)
         } else {
-            grid
+            list
         }
     }
 
@@ -1032,13 +1042,17 @@ private struct FastLaunchPresetRow: View {
     let isActiveWorkspace: Bool
     let isRunDisabled: Bool
     let onSelect: () -> Void
+    let onTogglePin: () -> Void
     let onRun: () -> Void
 
     @State private var hoveringCard = false
+    @State private var hoveringStar = false
     @State private var hoveringRun = false
 
+    private static let starGold = Color(red: 1.0, green: 0.80, blue: 0.24)
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             // Tapping the card body selects/inspects this preset's Launch Apps
             // list below without immediately launching apps or tiling windows.
             Button(action: onSelect) {
@@ -1068,7 +1082,7 @@ private struct FastLaunchPresetRow: View {
                         }
                     }
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 2)
 
                     if let chord = preset.hotkey {
                         Text(chord.displayString)
@@ -1079,6 +1093,19 @@ private struct FastLaunchPresetRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            // Star / pin toggle — keeps favorite presets pinned to the top.
+            Button(action: onTogglePin) {
+                Image(systemName: preset.isPinned ? "star.fill" : "star")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(starColor)
+                    .frame(width: 22, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(preset.isPinned ? "Unpin \(preset.name)" : "Pin \(preset.name) to top")
+            .accessibilityLabel(preset.isPinned ? "Unpin \(preset.name)" : "Pin \(preset.name) to top")
+            .onHover { hoveringStar = $0 }
 
             // Explicit Run button so launching apps/layout is always intentional.
             Button(action: onRun) {
@@ -1121,6 +1148,18 @@ private struct FastLaunchPresetRow: View {
                 )
         )
         .onHover { hoveringCard = $0 }
+    }
+
+    private var starColor: Color {
+        if preset.isPinned {
+            return Self.starGold
+        }
+        if isSelected {
+            return hoveringStar ? .white : .white.opacity(hoveringCard ? 0.65 : 0.35)
+        }
+        return hoveringStar
+            ? Color.primary.opacity(0.85)
+            : Color.primary.opacity(hoveringCard ? 0.45 : 0.22)
     }
 
     private var metadataLine: String? {
@@ -1211,7 +1250,7 @@ private struct InstalledAppLaunchRow: View {
     }
 }
 
-private struct LayoutChipButton: View {
+private struct LayoutOptionRow: View {
     let layout: CustomLayout
     let isSelected: Bool
     let isDisabled: Bool
@@ -1221,30 +1260,36 @@ private struct LayoutChipButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 LayoutThumbnail(
                     layout: layout,
-                    size: CGSize(width: 18, height: 12),
+                    size: CGSize(width: 22, height: 14),
                     tint: isSelected ? .white : MenuBarContentView.activePillBlue.opacity(0.9)
                 )
 
                 Text(layout.name)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(isSelected ? .white : .primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                Spacer(minLength: 2)
+                Spacer(minLength: 4)
 
                 if let hotkey = layout.hotkey {
                     Text(hotkey.displayString)
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
                         .lineLimit(1)
                         .fixedSize()
                 }
+
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9)
             .padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
@@ -1254,7 +1299,7 @@ private struct LayoutChipButton: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(
-                        isSelected ? Color.white.opacity(0.16) : Color.primary.opacity(0.06),
+                        isSelected ? Color.white.opacity(0.18) : Color.primary.opacity(0.06),
                         lineWidth: 0.75
                     )
             )
@@ -1272,7 +1317,7 @@ private struct LayoutChipButton: View {
         }
         return hovering && !isDisabled
             ? Color.primary.opacity(0.14)
-            : Color.primary.opacity(0.08)
+            : Color.primary.opacity(0.075)
     }
 }
 

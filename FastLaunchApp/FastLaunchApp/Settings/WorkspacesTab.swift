@@ -16,11 +16,15 @@ struct WorkspacesTab: View {
 
     private static let activeBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
+    private var sortedWorkspaces: [Workspace] {
+        Workspace.sortedWithPinnedFirst(workspaceStore.workspaces)
+    }
+
     private var activeSelectionID: UUID? {
-        if let id = selectedID, workspaceStore.workspaces.contains(where: { $0.id == id }) {
+        if let id = selectedID, sortedWorkspaces.contains(where: { $0.id == id }) {
             return id
         }
-        return workspaceStore.workspaces.first?.id
+        return sortedWorkspaces.first?.id
     }
 
     var body: some View {
@@ -78,7 +82,7 @@ struct WorkspacesTab: View {
     private var presetStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(workspaceStore.workspaces) { workspace in
+                ForEach(sortedWorkspaces) { workspace in
                     let isSelected = activeSelectionID == workspace.id
                     let hasValidLayout = layoutStore.layouts.contains(where: { $0.id == workspace.layoutID })
                     PresetPillTab(
@@ -217,6 +221,12 @@ struct WorkspacesTab: View {
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
                         }
+                    }
+
+                    if workspace.isPinned {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.24))
                     }
 
                     if !workspace.triggers.isEmpty {
