@@ -23,6 +23,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: 380)
                 .foregroundStyle(.secondary)
             Button("onboarding.accessibility.open_settings") {
+                _ = AXPermission.requestWithPrompt()
                 if let url = AXPermission.systemSettingsURL {
                     NSWorkspace.shared.open(url)
                 }
