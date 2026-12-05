@@ -44,6 +44,10 @@ struct WorkspaceEditorView: View {
         Form {
             Section("workspace.editor.section.basics") {
                 TextField("workspace.editor.name", text: $draft.name)
+                PresetIconPicker(
+                    selectedIcon: $draft.iconName,
+                    fallbackIcon: draft.resolvedIconName
+                )
                 LayoutPickerView(
                     selectedID: $draft.layoutID,
                     layoutStore: layoutStore

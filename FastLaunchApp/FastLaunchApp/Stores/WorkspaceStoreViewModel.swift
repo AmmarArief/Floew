@@ -47,6 +47,7 @@ final class WorkspaceStoreViewModel: ObservableObject {
         let duplicate = Workspace(
             id: UUID(),
             name: source.name + " Copy",
+            iconName: source.iconName,
             layoutID: source.layoutID,
             assignedDesktop: source.assignedDesktop,
             pinnedApps: source.pinnedApps,

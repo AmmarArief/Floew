@@ -136,16 +136,14 @@ struct WorkspacesTab: View {
 
         var body: some View {
             HStack(spacing: 8) {
-                if let layout = layoutStore.layouts.first(where: { $0.id == workspace.layoutID }) {
-                    LayoutThumbnail(layout: layout, size: CGSize(width: 32, height: 22))
-                } else {
-                    Rectangle()
-                        .fill(.red.opacity(0.3))
-                        .frame(width: 32, height: 22)
-                        .overlay(
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
-                        )
+                let hasValidLayout = layoutStore.layouts.contains(where: { $0.id == workspace.layoutID })
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(hasValidLayout ? Color.primary.opacity(0.1) : Color.red.opacity(0.25))
+                        .frame(width: 26, height: 26)
+                    Image(systemName: hasValidLayout ? workspace.resolvedIconName : "exclamationmark.triangle.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(hasValidLayout ? Color.primary : Color.red)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(workspace.name)

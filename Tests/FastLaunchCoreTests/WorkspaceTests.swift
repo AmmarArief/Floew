@@ -71,10 +71,31 @@ final class WorkspaceTests: XCTestCase {
         """
         let decoded = try JSONDecoder().decode(Workspace.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.name, "Legacy")
+        XCTAssertNil(decoded.iconName)
+        XCTAssertEqual(decoded.resolvedIconName, "bolt.fill")
         XCTAssertNil(decoded.assignedDesktop)
         XCTAssertTrue(decoded.pinnedApps.isEmpty)
         XCTAssertEqual(decoded.enforcementMode, .off)
         XCTAssertEqual(decoded.appsToLaunch, ["com.apple.Safari"])
+    }
+
+    func testIconNameRoundTripAndSmartDefaults() throws {
+        let withIcon = Workspace(
+            name: "Coding",
+            iconName: "terminal.fill",
+            layoutID: UUID()
+        )
+        let data = try JSONEncoder().encode(withIcon)
+        let decoded = try JSONDecoder().decode(Workspace.self, from: data)
+        XCTAssertEqual(decoded.iconName, "terminal.fill")
+        XCTAssertEqual(decoded.resolvedIconName, "terminal.fill")
+
+        let musicDefault = Workspace(name: "Music", layoutID: UUID())
+        XCTAssertNil(musicDefault.iconName)
+        XCTAssertEqual(musicDefault.resolvedIconName, "music.note")
+
+        let codingDefault = Workspace(name: "Coding", layoutID: UUID())
+        XCTAssertEqual(codingDefault.resolvedIconName, "terminal.fill")
     }
 
     func testIdentifiableConformance() {

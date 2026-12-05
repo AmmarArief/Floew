@@ -202,19 +202,27 @@ struct MenuBarContentView: View {
                 } else {
                     let presetList = VStack(spacing: 6) {
                         ForEach(workspaceStore.workspaces) { preset in
-                            let isActive = !coordinator.freeMode && workspaceStore.activeWorkspaceID == preset.id
+                            let isInspected = focusedPreset?.id == preset.id
+                            let isRunningPreset = !coordinator.freeMode && workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
                             let apps = AppBundleResolver.resolvedApps(for: preset)
                             FastLaunchPresetRow(
                                 preset: preset,
                                 layoutName: layout?.name,
-                                apps: apps,
-                                isSelected: isActive,
-                                isDisabled: coordinator.freeMode
-                            ) {
-                                inspectedPresetID = preset.id
-                                activate(workspace: preset)
-                            }
+                                appCount: apps.count,
+                                isSelected: isInspected,
+                                isActiveWorkspace: isRunningPreset,
+                                isRunDisabled: coordinator.freeMode,
+                                onSelect: {
+                                    withAnimation(.easeOut(duration: 0.14)) {
+                                        inspectedPresetID = preset.id
+                                    }
+                                },
+                                onRun: {
+                                    inspectedPresetID = preset.id
+                                    activate(workspace: preset)
+                                }
+                            )
                         }
                     }
 
@@ -259,10 +267,11 @@ struct MenuBarContentView: View {
     @ViewBuilder
     private func launchAppsSection(for preset: Workspace, apps: [ResolvedAppInfo]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Launch Apps")
+            HStack(spacing: 4) {
+                Text("Launch Apps · \(preset.name)")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
                 if !apps.isEmpty {
                     let runningCount = apps.filter(\.isRunning).count
@@ -989,47 +998,28 @@ private struct TabBarIconButton: View {
     }
 }
 
-/// Overlapping real macOS app icon cluster shown on each FastLaunch preset pill.
-private struct AppClusterBadge: View {
-    let apps: [ResolvedAppInfo]
+/// Clean monochrome SF Symbol tile shown on each FastLaunch preset card.
+private struct PresetLogoBadge: View {
+    let iconName: String
     let isSelected: Bool
 
+    private var safeSymbol: String {
+        NSImage(systemSymbolName: iconName, accessibilityDescription: nil) != nil
+            ? iconName
+            : "bolt.fill"
+    }
+
     var body: some View {
-        let icons = Array(apps.prefix(3))
-        if icons.isEmpty {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.1))
-                    .frame(width: 24, height: 24)
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isSelected ? .white : MenuBarContentView.activePillBlue)
-            }
-        } else {
-            HStack(spacing: -8) {
-                ForEach(Array(icons.enumerated()), id: \.element.id) { idx, app in
-                    Group {
-                        if let nsImage = app.icon {
-                            Image(nsImage: nsImage)
-                                .resizable()
-                                .interpolation(.high)
-                                .aspectRatio(contentMode: .fit)
-                        } else {
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .stroke(isSelected ? MenuBarContentView.activePillBlue : Color.black.opacity(0.35), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
-                    .zIndex(Double(icons.count - idx))
-                }
-            }
+        ZStack {
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .fill(isSelected ? Color.white.opacity(0.22) : Color.primary.opacity(0.10))
+                .frame(width: 28, height: 28)
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .stroke(isSelected ? Color.white.opacity(0.18) : Color.primary.opacity(0.08), lineWidth: 0.75)
+                .frame(width: 28, height: 28)
+            Image(systemName: safeSymbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isSelected ? .white : .primary.opacity(0.92))
         }
     }
 }
@@ -1037,66 +1027,106 @@ private struct AppClusterBadge: View {
 private struct FastLaunchPresetRow: View {
     let preset: Workspace
     let layoutName: String?
-    let apps: [ResolvedAppInfo]
+    let appCount: Int
     let isSelected: Bool
-    let isDisabled: Bool
-    let action: () -> Void
+    let isActiveWorkspace: Bool
+    let isRunDisabled: Bool
+    let onSelect: () -> Void
+    let onRun: () -> Void
 
-    @State private var hovering = false
+    @State private var hoveringCard = false
+    @State private var hoveringRun = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                AppClusterBadge(apps: apps, isSelected: isSelected)
+        HStack(spacing: 8) {
+            // Tapping the card body selects/inspects this preset's Launch Apps
+            // list below without immediately launching apps or tiling windows.
+            Button(action: onSelect) {
+                HStack(spacing: 9) {
+                    PresetLogoBadge(iconName: preset.resolvedIconName, isSelected: isSelected)
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(preset.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isSelected ? .white : .primary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text(preset.name)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(isSelected ? .white : .primary)
+                                .lineLimit(1)
 
-                    if let subtitle = metadataLine {
-                        Text(subtitle)
-                            .font(.system(size: 10))
-                            .foregroundStyle(isSelected ? .white.opacity(0.84) : .secondary)
-                            .lineLimit(1)
+                            if isActiveWorkspace {
+                                Circle()
+                                    .fill(isSelected ? Color(red: 0.45, green: 0.98, blue: 0.62) : Color.green.opacity(0.9))
+                                    .frame(width: 5.5, height: 5.5)
+                                    .help("Active preset")
+                            }
+                        }
+
+                        if let subtitle = metadataLine {
+                            Text(subtitle)
+                                .font(.system(size: 10))
+                                .foregroundStyle(isSelected ? .white.opacity(0.84) : .secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if let chord = preset.hotkey {
+                        Text(chord.displayString)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
                     }
                 }
-
-                Spacer(minLength: 4)
-
-                if let chord = preset.hotkey {
-                    Text(chord.displayString)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(isSelected ? .white.opacity(0.88) : .secondary)
-                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(backgroundColor)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(
-                        isSelected ? Color.white.opacity(0.18) : Color.primary.opacity(0.06),
-                        lineWidth: 0.75
+            .buttonStyle(.plain)
+
+            // Explicit Run button so launching apps/layout is always intentional.
+            Button(action: onRun) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(isSelected ? .white : .primary.opacity(0.9))
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(runButtonBackground)
                     )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(
+                                isSelected ? Color.white.opacity(0.22) : Color.primary.opacity(0.08),
+                                lineWidth: 0.75
+                            )
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(isRunDisabled)
+            .opacity(isRunDisabled ? 0.35 : 1.0)
+            .help("Launch \(preset.name)")
+            .accessibilityLabel("Launch \(preset.name)")
+            .onHover { hoveringRun = $0 }
         }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.45 : 1.0)
-        .onHover { hovering = $0 }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(backgroundColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(
+                    isSelected ? Color.white.opacity(0.18) : Color.primary.opacity(0.06),
+                    lineWidth: 0.75
+                )
+        )
+        .onHover { hoveringCard = $0 }
     }
 
     private var metadataLine: String? {
         var parts: [String] = []
-        if !apps.isEmpty {
-            parts.append("\(apps.count) \(apps.count == 1 ? "app" : "apps")")
+        if appCount > 0 {
+            parts.append("\(appCount) \(appCount == 1 ? "app" : "apps")")
         }
         if let layoutName {
             parts.append(layoutName)
@@ -1108,9 +1138,20 @@ private struct FastLaunchPresetRow: View {
         if isSelected {
             return MenuBarContentView.activePillBlue
         }
-        return hovering && !isDisabled
-            ? Color.primary.opacity(0.14)
-            : Color.primary.opacity(0.08)
+        return hoveringCard
+            ? Color.primary.opacity(0.13)
+            : Color.primary.opacity(0.075)
+    }
+
+    private var runButtonBackground: Color {
+        if isSelected {
+            return hoveringRun && !isRunDisabled
+                ? Color.white.opacity(0.36)
+                : Color.white.opacity(0.22)
+        }
+        return hoveringRun && !isRunDisabled
+            ? Color.primary.opacity(0.22)
+            : Color.primary.opacity(0.11)
     }
 }
 

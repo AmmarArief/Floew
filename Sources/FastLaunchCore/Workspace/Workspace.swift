@@ -22,6 +22,9 @@ public enum WorkspaceEnforcementMode: String, Codable, CaseIterable, Hashable, S
 public struct Workspace: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var name: String
+    /// Optional SF Symbol name shown on the preset card in the menu bar and Settings.
+    /// When `nil` or empty, `resolvedIconName` returns a contextual default.
+    public var iconName: String?
     /// References `CustomLayout.id`. If the referenced layout is deleted,
     /// `referencedLayout(in:)` returns nil; UI should flag the Workspace red
     /// and prevent activation until user re-picks.
@@ -52,6 +55,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
     public init(
         id: UUID = UUID(),
         name: String,
+        iconName: String? = nil,
         layoutID: UUID,
         assignedDesktop: Int? = nil,
         pinnedApps: [String] = [],
@@ -67,6 +71,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
     ) {
         self.id = id
         self.name = name
+        self.iconName = iconName
         self.layoutID = layoutID
         self.assignedDesktop = assignedDesktop
         self.pinnedApps = pinnedApps
@@ -88,9 +93,39 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         displayLayouts.first(where: { $0.displayName == name })?.layoutID ?? layoutID
     }
 
+    /// Effective SF Symbol icon name for this preset: explicit user choice if set,
+    /// otherwise a sensible default inferred from the preset name.
+    public var resolvedIconName: String {
+        if let custom = iconName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !custom.isEmpty {
+            return custom
+        }
+        let lower = name.lowercased()
+        if lower.contains("cod") || lower.contains("dev") || lower.contains("term") {
+            return "terminal.fill"
+        }
+        if lower.contains("music") || lower.contains("audio") || lower.contains("spotify") {
+            return "music.note"
+        }
+        if lower.contains("design") || lower.contains("art") || lower.contains("figma") {
+            return "paintbrush.fill"
+        }
+        if lower.contains("read") || lower.contains("write") || lower.contains("doc") {
+            return "book.fill"
+        }
+        if lower.contains("game") || lower.contains("play") {
+            return "gamecontroller.fill"
+        }
+        if lower.contains("meet") || lower.contains("call") {
+            return "video.fill"
+        }
+        return "bolt.fill"
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id
         case name
+        case iconName
         case layoutID
         case assignedDesktop
         case pinnedApps
@@ -109,6 +144,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(UUID.self, forKey: .id)
         self.name = try c.decode(String.self, forKey: .name)
+        self.iconName = try c.decodeIfPresent(String.self, forKey: .iconName)
         self.layoutID = try c.decode(UUID.self, forKey: .layoutID)
         self.assignedDesktop = try c.decodeIfPresent(Int.self, forKey: .assignedDesktop)
         self.pinnedApps = try c.decodeIfPresent([String].self, forKey: .pinnedApps) ?? []
@@ -133,6 +169,7 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(iconName, forKey: .iconName)
         try c.encode(layoutID, forKey: .layoutID)
         try c.encodeIfPresent(assignedDesktop, forKey: .assignedDesktop)
         try c.encode(pinnedApps, forKey: .pinnedApps)
