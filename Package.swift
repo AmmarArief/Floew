@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "FastLaunchCore",
+    name: "FloewCore",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "FastLaunchCore", targets: ["FastLaunchCore"]),
+        .library(name: "FloewCore", targets: ["FloewCore"]),
     ],
     targets: [
         .target(
-            name: "FastLaunchCore",
-            path: "Sources/FastLaunchCore"
+            name: "FloewCore",
+            path: "Sources/FloewCore"
         ),
         .testTarget(
-            name: "FastLaunchCoreTests",
-            dependencies: ["FastLaunchCore"],
-            path: "Tests/FastLaunchCoreTests"
+            name: "FloewCoreTests",
+            dependencies: ["FloewCore"],
+            path: "Tests/FloewCoreTests"
         ),
     ]
 )

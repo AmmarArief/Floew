@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# build-dmg.sh — produces a universal (arm64 + x86_64) FastLaunch DMG at dist/.
+# build-dmg.sh — produces a universal (arm64 + x86_64) Floew DMG at dist/.
 #
 # By default builds an ad-hoc signed local DMG (SKIP_NOTARY=1).
 # To build a Developer ID-signed & notarized release DMG, set:
@@ -14,22 +14,22 @@ set -euo pipefail
 #   ./scripts/build-dmg.sh 1.0.0
 
 VERSION="${1:-1.0.0}"
-PROJECT="FastLaunchApp/FastLaunchApp.xcodeproj"
-SCHEME="FastLaunch"
+PROJECT="FloewApp/FloewApp.xcodeproj"
+SCHEME="Floew"
 BUILD_DIR="build"
 DIST_DIR="dist"
 STAGE_DIR="$DIST_DIR/dmg-contents"
-APP_NAME="FastLaunch.app"
-DMG_NAME="FastLaunch-${VERSION}.dmg"
-DMG_RW="$DIST_DIR/FastLaunch-${VERSION}-rw.dmg"
-VOLUME_NAME="FastLaunch ${VERSION}"
+APP_NAME="Floew.app"
+DMG_NAME="Floew-${VERSION}.dmg"
+DMG_RW="$DIST_DIR/Floew-${VERSION}-rw.dmg"
+VOLUME_NAME="Floew ${VERSION}"
 
-ICON_ICNS="$DIST_DIR/FastLaunch.icns"
+ICON_ICNS="$DIST_DIR/Floew.icns"
 BG_TIFF="dmg/background.tiff"
 
 DEVELOPER_ID="${DEVELOPER_ID:-}"
 TEAM_ID="${TEAM_ID:-}"
-NOTARY_PROFILE="${NOTARY_PROFILE:-fastlaunch-notary}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-floew-notary}"
 if [[ -n "$DEVELOPER_ID" ]]; then
     SKIP_NOTARY="${SKIP_NOTARY:-0}"
 else
@@ -45,7 +45,7 @@ rm -rf "$BUILD_DIR" "$STAGE_DIR" "$DIST_DIR/$APP_NAME" "$DIST_DIR/$DMG_NAME" "$D
 mkdir -p "$DIST_DIR"
 
 if [[ ! -f "$ICON_ICNS" && -f "scripts/generate-icon.py" ]]; then
-    echo "==> Generating FastLaunch.icns…"
+    echo "==> Generating Floew.icns…"
     python3 scripts/generate-icon.py >/dev/null
 fi
 

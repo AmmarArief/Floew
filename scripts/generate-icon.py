@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Generate FastLaunch brand assets:
-  1. All macOS AppIcon sizes in FastLaunchApp/FastLaunchApp/Assets.xcassets/AppIcon.appiconset/
-  2. dist/FastLaunch.icns (for DMG volume icon)
-  3. dmg/background.tiff (660x397 installer backdrop matching FastLaunch's palette)
-  4. docs/brand/fastlaunch-mark.svg and docs/brand/fastlaunch-icon.svg (vector masters)
+Generate Floew brand assets:
+  1. All macOS AppIcon sizes in FloewApp/FloewApp/Assets.xcassets/AppIcon.appiconset/
+  2. dist/Floew.icns (for DMG volume icon)
+  3. dmg/background.tiff (660x397 installer backdrop matching Floew's palette)
+  4. docs/brand/floew-mark.svg and docs/brand/floew-icon.svg (vector masters)
 """
 
 import math
@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-APPICON_DIR = ROOT / "FastLaunchApp" / "FastLaunchApp" / "Assets.xcassets" / "AppIcon.appiconset"
+APPICON_DIR = ROOT / "FloewApp" / "FloewApp" / "Assets.xcassets" / "AppIcon.appiconset"
 BRAND_DIR = ROOT / "docs" / "brand"
 DMG_DIR = ROOT / "dmg"
 DIST_DIR = ROOT / "dist"
@@ -68,16 +68,16 @@ def write_svg_masters():
     mid_blade = chamfer_blade_svg(120, 116, 168, 192)
 
     mark_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <title>FastLaunch mark</title>
+  <title>Floew mark</title>
   <path fill="#000000" d="{spine}"/>
   <path fill="#000000" d="{top_blade}"/>
   <path fill="#000000" d="{mid_blade}"/>
 </svg>
 '''
-    (BRAND_DIR / "fastlaunch-mark.svg").write_text(mark_svg, encoding="utf-8")
+    (BRAND_DIR / "floew-mark.svg").write_text(mark_svg, encoding="utf-8")
 
     icon_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <title>FastLaunch macOS App Icon</title>
+  <title>Floew macOS App Icon</title>
   <defs>
     <linearGradient id="bgGrad" x1="0.15" y1="0" x2="0.85" y2="1">
       <stop offset="0%" stop-color="#090F1F"/>
@@ -125,7 +125,7 @@ def write_svg_masters():
   </g>
 </svg>
 '''
-    (BRAND_DIR / "fastlaunch-icon.svg").write_text(icon_svg, encoding="utf-8")
+    (BRAND_DIR / "floew-icon.svg").write_text(icon_svg, encoding="utf-8")
 
 
 def rounded_polygon_points(vertices, radii, arc_steps=20):
@@ -313,18 +313,18 @@ def write_appiconset_and_icns(icon_1024):
     if shutil.which("iconutil"):
         DIST_DIR.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
-            iconset = Path(tmp) / "FastLaunch.iconset"
+            iconset = Path(tmp) / "Floew.iconset"
             iconset.mkdir()
             for filename, _ in sizes:
                 shutil.copy2(APPICON_DIR / filename, iconset / filename)
             subprocess.run(
-                ["iconutil", "-c", "icns", str(iconset), "-o", str(DIST_DIR / "FastLaunch.icns")],
+                ["iconutil", "-c", "icns", str(iconset), "-o", str(DIST_DIR / "Floew.icns")],
                 check=True,
             )
 
 
 def render_dmg_background():
-    """Generate a clean 660x397 DMG installer backdrop in FastLaunch's cobalt-sky palette."""
+    """Generate a clean 660x397 DMG installer backdrop in Floew's cobalt-sky palette."""
     DMG_DIR.mkdir(parents=True, exist_ok=True)
     w, h = 660, 397
     scale = 2
@@ -332,7 +332,7 @@ def render_dmg_background():
 
     bg = make_gradient((hi_w, hi_h), (244, 248, 255), (229, 240, 255), horizontal=True)
 
-    # Soft frosted drop-zone cards behind FastLaunch.app (164, 200) and Applications (497, 200)
+    # Soft frosted drop-zone cards behind Floew.app (164, 200) and Applications (497, 200)
     overlay = Image.new("RGBA", (hi_w, hi_h), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     for cx_pt in (164, 497):
@@ -372,8 +372,8 @@ def main():
     print(f"Generated AppIcon sizes in {APPICON_DIR}")
     print(f"Generated SVG masters in {BRAND_DIR}")
     print(f"Generated DMG background at {DMG_DIR / 'background.tiff'}")
-    if (DIST_DIR / "FastLaunch.icns").exists():
-        print(f"Generated volume icon at {DIST_DIR / 'FastLaunch.icns'}")
+    if (DIST_DIR / "Floew.icns").exists():
+        print(f"Generated volume icon at {DIST_DIR / 'Floew.icns'}")
 
 
 if __name__ == "__main__":

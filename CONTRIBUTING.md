@@ -1,4 +1,4 @@
-# Contributing to FastLaunch
+# Contributing to Floew
 
 Contributions are welcome!
 
@@ -14,5 +14,5 @@ Contributions are welcome!
    ```
 3. Before opening a PR, verify both `swift test` and an unsigned Xcode build succeed:
    ```bash
-   xcodebuild -project FastLaunchApp/FastLaunchApp.xcodeproj -scheme FastLaunch -configuration Debug CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+   xcodebuild -project FloewApp/FloewApp.xcodeproj -scheme Floew -configuration Debug CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
    ```

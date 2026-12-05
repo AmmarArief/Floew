@@ -1,11 +1,11 @@
 #!/bin/zsh
 #
-# build-testing.sh — produces a side-by-side `FastLaunch-testing.app` for
-# manual smoke testing without disturbing your installed `FastLaunch.app`.
+# build-testing.sh — produces a side-by-side `Floew-testing.app` for
+# manual smoke testing without disturbing your installed `Floew.app`.
 #
 # Usage:
 #     ./scripts/build-testing.sh         # build only
-#     ./scripts/build-testing.sh --run   # build then `open dist/FastLaunch-testing.app`
+#     ./scripts/build-testing.sh --run   # build then `open dist/Floew-testing.app`
 
 set -euo pipefail
 
@@ -17,15 +17,15 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d "/Applications/Xcode.app/Contents/Developer"
 fi
 
 DERIVED="build/testing"
-PRODUCT_NAME="FastLaunch-testing"
-BUNDLE_ID="com.ammar.FastLaunch.testing"
+PRODUCT_NAME="Floew-testing"
+BUNDLE_ID="com.ammar.Floew.testing"
 DEST_DIR="dist"
 DEST_APP="$DEST_DIR/$PRODUCT_NAME.app"
 
 echo "Building $PRODUCT_NAME (bundle ID: $BUNDLE_ID)"
 xcodebuild \
-    -project FastLaunchApp/FastLaunchApp.xcodeproj \
-    -scheme FastLaunch \
+    -project FloewApp/FloewApp.xcodeproj \
+    -scheme Floew \
     -configuration Debug \
     -derivedDataPath "$DERIVED" \
     PRODUCT_NAME="$PRODUCT_NAME" \
@@ -50,11 +50,11 @@ cp -R "$BUILT_APP" "$DEST_APP"
 echo ""
 echo "Built : $ROOT/$DEST_APP"
 echo "  Bundle ID         : $BUNDLE_ID"
-echo "  Support directory : ~/Library/Application Support/FastLaunch-testing/"
+echo "  Support directory : ~/Library/Application Support/Floew-testing/"
 echo ""
 
 if [[ "${1:-}" == "--run" ]]; then
-    killall FastLaunch 2>/dev/null || true
+    killall Floew 2>/dev/null || true
     open "$DEST_APP"
-    echo "Launched. First run grants AX as 'FastLaunch-testing' (fresh TCC entry)."
+    echo "Launched. First run grants AX as 'Floew-testing' (fresh TCC entry)."
 fi

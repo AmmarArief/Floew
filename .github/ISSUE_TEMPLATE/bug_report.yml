@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in FastLaunch
+description: Report a bug in Floew
 labels: ["bug"]
 body:
   - type: textarea
@@ -12,8 +12,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: FastLaunch & macOS version
-      placeholder: "FastLaunch 1.0.0, macOS 15.x"
+      label: Floew & macOS version
+      placeholder: "Floew 1.0.0, macOS 15.x"
     validations:
       required: true
   - type: textarea

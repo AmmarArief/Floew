@@ -5,4 +5,4 @@
 ## Verification
 
 - [ ] `swift test` passes
-- [ ] `FastLaunch` Xcode scheme builds cleanly
+- [ ] `Floew` Xcode scheme builds cleanly

@@ -24,17 +24,17 @@ jobs:
           swift --version
           xcodebuild -version
 
-      - name: Build FastLaunchCore
+      - name: Build FloewCore
         run: swift build
 
-      - name: Test FastLaunchCore
+      - name: Test FloewCore
         run: swift test
 
-      - name: Build FastLaunchApp
+      - name: Build FloewApp
         run: |
           xcodebuild \
-            -project FastLaunchApp/FastLaunchApp.xcodeproj \
-            -scheme FastLaunch \
+            -project FloewApp/FloewApp.xcodeproj \
+            -scheme Floew \
             -configuration Debug \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
