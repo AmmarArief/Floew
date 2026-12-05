@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a bug in FastLaunch
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FastLaunch & macOS version
+      placeholder: "FastLaunch 1.0.0, macOS 15.x"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
