@@ -2,15 +2,6 @@ import AppKit
 import SwiftUI
 import FloewCore
 
-/// Live persistence indicator shared between `WorkspaceEditorView` and the
-/// pinned header strip in `WorkspacesTab`.
-enum WorkspaceAutoSaveStatus: Equatable {
-    case idle
-    case saving
-    case saved
-    case error(String)
-}
-
 /// Workspace editor — basics (name / layout / hotkey), apps (launch / quit),
 /// focus (Shortcut names), and triggers. Changes auto-save to `WorkspaceStore`
 /// immediately for discrete controls (icon, pin, layout, hotkey, apps, triggers)
@@ -31,7 +22,7 @@ struct WorkspaceEditorView: View {
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
     let calendarPermissionRequester: () async -> Bool
-    @Binding var saveStatus: WorkspaceAutoSaveStatus
+    @Binding var saveStatus: SettingsAutoSaveStatus
     @State private var saveError: String?
 
     init(
@@ -39,7 +30,7 @@ struct WorkspaceEditorView: View {
         workspaceStore: WorkspaceStoreViewModel,
         layoutStore: LayoutStoreViewModel,
         calendarPermissionRequester: @escaping () async -> Bool = { true },
-        saveStatus: Binding<WorkspaceAutoSaveStatus> = .constant(.idle)
+        saveStatus: Binding<SettingsAutoSaveStatus> = .constant(.idle)
     ) {
         self.workspace = workspace
         self._draft = State(initialValue: workspace)

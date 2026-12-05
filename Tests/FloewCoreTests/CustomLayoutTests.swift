@@ -159,4 +159,64 @@ final class CustomLayoutTests: XCTestCase {
         XCTAssertFalse(json.contains("customTree"),
                        "template-only layouts should not emit a customTree key, got: \(json)")
     }
+
+    func testAutoSaveModeClassifiesContinuousVsDiscreteEdits() {
+        let base = CustomLayout(
+            id: UUID(),
+            name: "Halves",
+            template: .twoCol,
+            slotProportions: [0.5],
+            hotkey: nil,
+            isPresetSeed: false,
+            isModified: false
+        )
+
+        // Identical -> none
+        XCTAssertEqual(base.autoSaveMode(comparedTo: base), .none)
+
+        // Name typing -> debounced
+        var renamed = base
+        renamed.name = "Halves Wide"
+        XCTAssertEqual(renamed.autoSaveMode(comparedTo: base), .debounced)
+
+        // Slider drag (proportions only, same template) -> debounced
+        var dragged = base
+        dragged.slotProportions = [0.62]
+        XCTAssertEqual(dragged.autoSaveMode(comparedTo: base), .debounced)
+
+        // Template switch -> immediate
+        var switched = base
+        switched.template = .grid2x2
+        switched.slotProportions = LayoutTemplate.grid2x2.defaultProportions
+        XCTAssertEqual(switched.autoSaveMode(comparedTo: base), .immediate)
+
+        // Hotkey change -> immediate
+        var hotkeyChanged = base
+        hotkeyChanged.hotkey = HotkeyBinding(keyCode: 18, modifiers: [.command, .control])
+        XCTAssertEqual(hotkeyChanged.autoSaveMode(comparedTo: base), .immediate)
+
+        // Custom tree seam drag (same split topology, different ratio) -> debounced
+        let customBase = CustomLayout(
+            id: UUID(),
+            name: "Custom",
+            template: .single,
+            slotProportions: [],
+            hotkey: nil,
+            isPresetSeed: false,
+            isModified: false,
+            customTree: .vSplit(ratio: 0.5, left: .leaf, right: .leaf)
+        )
+        var seamDragged = customBase
+        seamDragged.customTree = .vSplit(ratio: 0.65, left: .leaf, right: .leaf)
+        XCTAssertEqual(seamDragged.autoSaveMode(comparedTo: customBase), .debounced)
+
+        // Custom tree split added (topology changed) -> immediate
+        var splitAdded = customBase
+        splitAdded.customTree = .vSplit(
+            ratio: 0.5,
+            left: .leaf,
+            right: .hSplit(ratio: 0.5, top: .leaf, bottom: .leaf)
+        )
+        XCTAssertEqual(splitAdded.autoSaveMode(comparedTo: customBase), .immediate)
+    }
 }

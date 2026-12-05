@@ -42,6 +42,53 @@ public struct CustomLayout: Codable, Equatable, Identifiable, Sendable {
         return Layout(id: .full, name: name, slots: template.slots(proportions: slotProportions))
     }
 
+    /// How an editor change to a `CustomLayout` should be persisted.
+    public enum AutoSaveMode: Equatable, Sendable {
+        case none
+        case immediate
+        case debounced
+    }
+
+    /// Classifies transitioning from `previous` to `self` so discrete structural
+    /// changes (switching templates, hotkeys, splitting/deleting canvas slots)
+    /// save immediately while continuous interactions (typing the layout name,
+    /// dragging proportion sliders or canvas seam handles) coalesce briefly.
+    public func autoSaveMode(comparedTo previous: CustomLayout) -> AutoSaveMode {
+        if self == previous { return .none }
+
+        let structuralChanged =
+            id != previous.id ||
+            template != previous.template ||
+            hotkey != previous.hotkey ||
+            !Self.treesHaveSameTopology(customTree, previous.customTree)
+
+        return structuralChanged ? .immediate : .debounced
+    }
+
+    private static func treesHaveSameTopology(_ lhs: LayoutNode?, _ rhs: LayoutNode?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return true
+        case let (.some(a), .some(b)):
+            return nodesHaveSameTopology(a, b)
+        default:
+            return false
+        }
+    }
+
+    private static func nodesHaveSameTopology(_ lhs: LayoutNode, _ rhs: LayoutNode) -> Bool {
+        switch (lhs, rhs) {
+        case (.leaf, .leaf):
+            return true
+        case let (.hSplit(_, a1, a2), .hSplit(_, b1, b2)):
+            return nodesHaveSameTopology(a1, b1) && nodesHaveSameTopology(a2, b2)
+        case let (.vSplit(_, a1, a2), .vSplit(_, b1, b2)):
+            return nodesHaveSameTopology(a1, b1) && nodesHaveSameTopology(a2, b2)
+        default:
+            return false
+        }
+    }
+
     // MARK: - Codable (backward-compatible)
 
     private enum CodingKeys: String, CodingKey {

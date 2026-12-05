@@ -29,12 +29,7 @@ import FloewCore
 ///   when the visible stripe is at an extreme position.
 struct CustomLayoutCanvasEditor: View {
     @Binding var draft: CustomLayout
-    /// Dirty-state flag supplied by the parent. When false, the Save button
-    /// is disabled (darkened) so the user gets immediate feedback that they
-    /// either have no pending changes or their last save already landed.
-    let canSave: Bool
-    let onSave: () -> Void
-    let onCancel: () -> Void
+    var onSubmitName: () -> Void = {}
 
     var body: some View {
         SettingsScrollPage {
@@ -49,6 +44,7 @@ struct CustomLayoutCanvasEditor: View {
                                 .frame(width: 90, alignment: .leading)
                             TextField("layouts.editor.name", text: $draft.name)
                                 .textFieldStyle(.roundedBorder)
+                                .onSubmit(onSubmitName)
                         }
 
                         HStack {
@@ -73,28 +69,6 @@ struct CustomLayoutCanvasEditor: View {
                 SettingsCard(padding: 14) {
                     canvas
                 }
-            }
-
-            HStack(spacing: 10) {
-                Spacer()
-                SettingsPillButton(title: "Cancel", isDisabled: !canSave) {
-                    onCancel()
-                }
-                Button(action: onSave) {
-                    Text("Save changes")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(SettingsTheme.accentBlue)
-                        )
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
-                .opacity(canSave ? 1.0 : 0.45)
             }
         }
     }

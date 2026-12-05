@@ -154,3 +154,72 @@ struct SettingsPillButton: View {
         return Color.primary.opacity(0.11)
     }
 }
+
+/// Shared live persistence state displayed by auto-saving Settings tabs
+/// (`WorkspacesTab` and `LayoutsTab`).
+enum SettingsAutoSaveStatus: Equatable {
+    case idle
+    case saving
+    case saved
+    case error(String)
+}
+
+/// Compact pinned status badge showing auto-save readiness, in-flight debounce,
+/// brief green "Saved" confirmation, or error state.
+struct SettingsAutoSaveBadge: View {
+    let status: SettingsAutoSaveStatus
+
+    var body: some View {
+        Group {
+            switch status {
+            case .idle:
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 11))
+                    Text("Auto-save")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.tertiary)
+            case .saving:
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 10.5))
+                    Text("Saving…")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+            case .saved:
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11))
+                    Text("Saved")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(Color(red: 0.22, green: 0.78, blue: 0.44))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule()
+                        .fill(Color(red: 0.22, green: 0.78, blue: 0.44).opacity(0.14))
+                )
+            case .error(let message):
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                    Text("Not saved")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(.red)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule()
+                        .fill(Color.red.opacity(0.14))
+                )
+                .help(message)
+            }
+        }
+        .fixedSize()
+        .animation(.easeInOut(duration: 0.16), value: status)
+    }
+}

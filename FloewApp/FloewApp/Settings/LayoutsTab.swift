@@ -1,13 +1,15 @@
+import AppKit
 import SwiftUI
 import FloewCore
 
 /// Settings → Layouts tab.
 /// Uses a top horizontal layout selector strip above a full-width vertical
-/// card editor (matching the FastLaunch tab) instead of a cramped middle list.
+/// card editor (matching the Fast Launch tab) with live auto-save.
 struct LayoutsTab: View {
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @State private var selectedID: UUID?
     @State private var errorMessage: String?
+    @State private var autoSaveStatus: SettingsAutoSaveStatus = .idle
 
     private var activeSelectionID: UUID? {
         if let id = selectedID, layoutVM.layouts.contains(where: { $0.id == id }) {
@@ -33,6 +35,9 @@ struct LayoutsTab: View {
             if selectedID == nil {
                 selectedID = layoutVM.layouts.first?.id
             }
+        }
+        .onChange(of: selectedID) { _, _ in
+            autoSaveStatus = .idle
         }
         .onChange(of: layoutVM.layouts) { _, layouts in
             if let id = selectedID, layouts.contains(where: { $0.id == id }) {
@@ -63,6 +68,9 @@ struct LayoutsTab: View {
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
+                if activeSelectionID != nil {
+                    SettingsAutoSaveBadge(status: autoSaveStatus)
+                }
             }
 
             ScrollViewReader { proxy in
@@ -184,8 +192,12 @@ struct LayoutsTab: View {
     private var detailPane: some View {
         if let id = activeSelectionID,
            let layout = layoutVM.layouts.first(where: { $0.id == id }) {
-            LayoutDraftEditor(original: layout, layoutVM: layoutVM)
-                .id(layout.id)
+            LayoutDraftEditor(
+                original: layout,
+                layoutVM: layoutVM,
+                saveStatus: $autoSaveStatus
+            )
+            .id(layout.id)
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "rectangle.split.2x2")
@@ -357,38 +369,65 @@ struct LayoutsTab: View {
     }
 }
 
-/// Wrapper owning a local `@State draft` copy of the selected layout so edits
-/// stay isolated from the store until Save.
+/// Wrapper owning a local `@State draft` copy of the selected layout that
+/// auto-saves immediately on structural edits (template switch, canvas splits)
+/// and debounces briefly (220 ms) while typing or dragging sliders / seams.
 private struct LayoutDraftEditor: View {
+    let original: CustomLayout
     @ObservedObject var layoutVM: LayoutStoreViewModel
+    @Binding var saveStatus: SettingsAutoSaveStatus
     @State private var draft: CustomLayout
     @State private var lastSaved: CustomLayout
+    @State private var debounceTask: Task<Void, Never>?
+    @State private var savedBadgeTask: Task<Void, Never>?
     @State private var errorMessage: String?
 
-    init(original: CustomLayout, layoutVM: LayoutStoreViewModel) {
+    init(
+        original: CustomLayout,
+        layoutVM: LayoutStoreViewModel,
+        saveStatus: Binding<SettingsAutoSaveStatus>
+    ) {
+        self.original = original
         self.layoutVM = layoutVM
+        self._saveStatus = saveStatus
         self._draft = State(initialValue: original)
         self._lastSaved = State(initialValue: original)
     }
-
-    private var hasUnsavedChanges: Bool { draft != lastSaved }
 
     var body: some View {
         Group {
             if draft.customTree != nil {
                 CustomLayoutCanvasEditor(
                     draft: $draft,
-                    canSave: hasUnsavedChanges,
-                    onSave: save,
-                    onCancel: { draft = lastSaved }
+                    onSubmitName: flushPendingSave
                 )
             } else {
                 LayoutEditorView(
                     draft: $draft,
-                    canSave: hasUnsavedChanges,
-                    onSave: save,
-                    onCancel: { draft = lastSaved }
+                    onSubmitName: flushPendingSave
                 )
+            }
+        }
+        .onChange(of: draft) { _, newValue in
+            handleDraftChange(newValue)
+        }
+        .onChange(of: original) { _, external in
+            syncExternalUpdate(external)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+            flushPendingSave()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            flushPendingSave()
+        }
+        .onDisappear {
+            debounceTask?.cancel()
+            debounceTask = nil
+            savedBadgeTask?.cancel()
+            savedBadgeTask = nil
+            if draft != lastSaved,
+               layoutVM.store.layouts.contains(where: { $0.id == original.id }) {
+                try? layoutVM.store.update(draft)
             }
         }
         .alert("common.error", isPresented: .constant(errorMessage != nil)) {
@@ -398,14 +437,83 @@ private struct LayoutDraftEditor: View {
         }
     }
 
-    private func save() {
+    private func handleDraftChange(_ newValue: CustomLayout) {
+        switch newValue.autoSaveMode(comparedTo: lastSaved) {
+        case .none:
+            debounceTask?.cancel()
+            debounceTask = nil
+            if saveStatus == .saving {
+                saveStatus = .idle
+            }
+        case .immediate:
+            debounceTask?.cancel()
+            debounceTask = nil
+            commitSave(newValue)
+        case .debounced:
+            saveStatus = .saving
+            debounceTask?.cancel()
+            debounceTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                commitSave(draft)
+            }
+        }
+    }
+
+    private func flushPendingSave() {
+        debounceTask?.cancel()
+        debounceTask = nil
+        commitSave(draft)
+    }
+
+    private func syncExternalUpdate(_ external: CustomLayout) {
+        guard external != lastSaved else { return }
+        // External mutations happen via Reset Seed, Restore Defaults, or Hotkeys tab.
+        if draft == lastSaved {
+            lastSaved = external
+            draft = external
+        } else if external.hotkey != lastSaved.hotkey {
+            lastSaved.hotkey = external.hotkey
+            draft.hotkey = external.hotkey
+        } else if !external.isModified && lastSaved.isModified {
+            // Reset seed clicked in the toolbar while editing.
+            debounceTask?.cancel()
+            debounceTask = nil
+            lastSaved = external
+            draft = external
+        }
+    }
+
+    private func commitSave(_ candidate: CustomLayout) {
+        guard candidate != lastSaved else {
+            if saveStatus == .saving { saveStatus = .idle }
+            return
+        }
+        guard layoutVM.store.layouts.contains(where: { $0.id == original.id }) else { return }
         do {
-            try layoutVM.store.update(draft)
-            lastSaved = draft
+            try layoutVM.store.update(candidate)
+            let persisted = layoutVM.store.layouts.first(where: { $0.id == original.id }) ?? candidate
+            lastSaved = persisted
+            if draft != persisted {
+                draft = persisted
+            }
+            saveStatus = .saved
+            savedBadgeTask?.cancel()
+            savedBadgeTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1800))
+                guard !Task.isCancelled else { return }
+                if saveStatus == .saved {
+                    saveStatus = .idle
+                }
+            }
         } catch let LayoutStoreError.hotkeyConflict(existingResource) {
-            errorMessage = String(format: String(localized: "hotkeys.conflict"), existingResource)
+            let msg = String(format: String(localized: "hotkeys.conflict"), existingResource)
+            errorMessage = msg
+            saveStatus = .error(msg)
         } catch {
-            errorMessage = String(describing: error)
+            let msg = String(describing: error)
+            errorMessage = msg
+            saveStatus = .error(msg)
         }
     }
 }
