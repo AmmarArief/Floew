@@ -42,7 +42,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // VC wrapping this host). The backdrop is now a SwiftUI background layer
         // instead, which keeps the toolbar bridge intact.
         let window = NSWindow(contentViewController: host)
-        window.setContentSize(NSSize(width: 760, height: 540))
+        window.setContentSize(NSSize(width: 880, height: 640))
+        window.minSize = NSSize(width: 760, height: 520)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.title = String(localized: "settings.window.title")
         window.isReleasedWhenClosed = false

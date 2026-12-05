@@ -21,7 +21,7 @@ struct SettingsRoot: View {
 
         var symbol: String {
             switch self {
-            case .workspaces:  return "square.stack.3d.up"
+            case .workspaces:  return "bolt.fill"
             case .layouts:     return "rectangle.split.2x2"
             case .hotkeys:     return "command"
             case .interaction: return "hand.draw"
@@ -43,7 +43,7 @@ struct SettingsRoot: View {
             List(Tab.allCases, selection: $selection) { tab in
                 Label(tab.label, systemImage: tab.symbol).tag(tab)
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+            .navigationSplitViewColumnWidth(min: 185, ideal: 205, max: 240)
         } detail: {
             Group {
                 switch selection {
@@ -60,7 +60,6 @@ struct SettingsRoot: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding()
             .modifier(DetailTabChrome())
         }
     }

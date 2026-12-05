@@ -1,22 +1,12 @@
+import AppKit
 import SwiftUI
 import FastLaunchCore
 
-/// Settings → Workspaces tab. HSplitView with a list of workspaces on the left
-/// and the detail editor on the right. Toolbar exposes "+ New",
-/// "Duplicate" and "Delete" (V0.5.5 — was previously inline-swipe via
-/// `List.onDelete`, but on macOS NavigationSplitView the swipe gesture is
-/// barely discoverable, so users believed seeded workspaces couldn't be
-/// removed). The `.onDelete` modifier is preserved as a secondary affordance.
+/// Settings → FastLaunch presets tab.
 ///
-/// §5 guard: "+ New" is disabled when no layouts exist, and `newWorkspace()`
-/// has a defensive `guard let firstLayout` fallback so we never synthesize a
-/// dangling `layoutID`.
-///
-/// Must not be a `NavigationSplitView`: this view is already the detail column
-/// of `SettingsRoot`'s split view, and on macOS 27 a nested one sends the
-/// window into an endless Update Constraints loop when Settings first opens on
-/// this tab. AppKit throws, the window freezes, and the app crashes. Same
-/// `HSplitView` shape as `LayoutsTab`, which never had the problem.
+/// Uses a horizontal preset selector strip above a full-width editor instead of
+/// a three-column split, avoiding a mostly-empty middle list column and giving
+/// the icon picker, layout strip, and app lists generous horizontal room.
 struct WorkspacesTab: View {
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
@@ -24,30 +14,38 @@ struct WorkspacesTab: View {
     @State private var selectedID: UUID?
     @State private var errorMessage: String?
 
+    private static let activeBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+
+    private var activeSelectionID: UUID? {
+        if let id = selectedID, workspaceStore.workspaces.contains(where: { $0.id == id }) {
+            return id
+        }
+        return workspaceStore.workspaces.first?.id
+    }
+
     var body: some View {
-        HSplitView {
-            List(selection: $selectedID) {
-                ForEach(workspaceStore.workspaces) { workspace in
-                    Row(workspace: workspace, layoutStore: layoutStore)
-                        .tag(workspace.id as UUID?)
-                }
-                .onDelete { indices in
-                    for i in indices {
-                        let id = workspaceStore.workspaces[i].id
-                        do {
-                            try workspaceStore.delete(id: id)
-                            if selectedID == id { selectedID = nil }
-                        } catch {
-                            errorMessage = String(describing: error)
-                        }
-                    }
-                }
-            }
-            .frame(minWidth: 200, idealWidth: 240)
-            .modifier(WorkspaceListTopInset())
+        VStack(spacing: 0) {
+            presetStrip
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+
+            Divider()
+                .opacity(0.4)
 
             detailPane
-                .frame(minWidth: 320)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear {
+            if selectedID == nil {
+                selectedID = workspaceStore.workspaces.first?.id
+            }
+        }
+        .onChange(of: workspaceStore.workspaces) { _, workspaces in
+            if let id = selectedID, workspaces.contains(where: { $0.id == id }) {
+                return
+            }
+            selectedID = workspaces.first?.id
         }
         .toolbar {
             ToolbarItemGroup {
@@ -62,12 +60,12 @@ struct WorkspacesTab: View {
                 Button(action: duplicateSelected) {
                     Label("workspaces.duplicate", systemImage: "plus.square.on.square")
                 }
-                .disabled(selectedID == nil)
+                .disabled(activeSelectionID == nil)
 
                 Button(action: deleteSelected) {
                     Image(systemName: "trash")
                 }
-                .disabled(selectedID == nil)
+                .disabled(activeSelectionID == nil)
             }
         }
         .alert("common.error", isPresented: .constant(errorMessage != nil)) {
@@ -77,9 +75,51 @@ struct WorkspacesTab: View {
         }
     }
 
+    private var presetStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(workspaceStore.workspaces) { workspace in
+                    let isSelected = activeSelectionID == workspace.id
+                    let hasValidLayout = layoutStore.layouts.contains(where: { $0.id == workspace.layoutID })
+                    PresetPillTab(
+                        workspace: workspace,
+                        hasValidLayout: hasValidLayout,
+                        isSelected: isSelected
+                    ) {
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            selectedID = workspace.id
+                        }
+                    }
+                }
+
+                Button(action: newWorkspace) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("New")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .foregroundStyle(Color.primary.opacity(0.18))
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(layoutStore.layouts.isEmpty)
+                .help("New FastLaunch preset")
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     @ViewBuilder
     private var detailPane: some View {
-        if let id = selectedID,
+        if let id = activeSelectionID,
            let workspace = workspaceStore.workspaces.first(where: { $0.id == id }) {
             WorkspaceEditorView(
                 workspace: workspace,
@@ -89,15 +129,22 @@ struct WorkspacesTab: View {
             )
             .id(workspace.id)  // force re-init when selection changes so @State draft resets
         } else {
-            Text("workspaces.detail.empty")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 10) {
+                Image(systemName: "bolt.circle")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.tertiary)
+                Text("No FastLaunch presets yet")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                Button("Create Preset", action: newWorkspace)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(layoutStore.layouts.isEmpty)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private func newWorkspace() {
-        // §5 guard: never synthesize a random layoutID. Button is disabled when
-        // layouts is empty, so this guard is defensive.
         guard let firstLayout = layoutStore.layouts.first else { return }
         let new = Workspace(
             name: String(localized: "workspaces.new.default_name"),
@@ -112,7 +159,7 @@ struct WorkspacesTab: View {
     }
 
     private func duplicateSelected() {
-        guard let id = selectedID else { return }
+        guard let id = activeSelectionID else { return }
         do {
             try workspaceStore.duplicate(id: id)
         } catch {
@@ -121,56 +168,87 @@ struct WorkspacesTab: View {
     }
 
     private func deleteSelected() {
-        guard let id = selectedID else { return }
+        guard let id = activeSelectionID else { return }
         do {
             try workspaceStore.delete(id: id)
-            selectedID = nil
+            selectedID = workspaceStore.workspaces.first?.id
         } catch {
             errorMessage = String(describing: error)
         }
     }
 
-    struct Row: View {
+    private struct PresetPillTab: View {
         let workspace: Workspace
-        @ObservedObject var layoutStore: LayoutStoreViewModel
+        let hasValidLayout: Bool
+        let isSelected: Bool
+        let action: () -> Void
+
+        @State private var hovering = false
+
+        private var safeSymbol: String {
+            guard hasValidLayout else { return "exclamationmark.triangle.fill" }
+            let name = workspace.resolvedIconName
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil ? name : "bolt.fill"
+        }
 
         var body: some View {
-            HStack(spacing: 8) {
-                let hasValidLayout = layoutStore.layouts.contains(where: { $0.id == workspace.layoutID })
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(hasValidLayout ? Color.primary.opacity(0.1) : Color.red.opacity(0.25))
-                        .frame(width: 26, height: 26)
-                    Image(systemName: hasValidLayout ? workspace.resolvedIconName : "exclamationmark.triangle.fill")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(hasValidLayout ? Color.primary : Color.red)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workspace.name)
-                    if let chord = workspace.hotkey {
-                        Text(chord.displayString)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isSelected ? Color.white.opacity(0.22) : Color.primary.opacity(0.1))
+                            .frame(width: 24, height: 24)
+                        Image(systemName: safeSymbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(
+                                !hasValidLayout
+                                    ? Color.red
+                                    : (isSelected ? Color.white : Color.primary.opacity(0.9))
+                            )
+                    }
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(workspace.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(isSelected ? .white : .primary)
+                            .lineLimit(1)
+                        if let chord = workspace.hotkey {
+                            Text(chord.displayString)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
+                        }
+                    }
+
+                    if !workspace.triggers.isEmpty {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
                     }
                 }
-                Spacer()
-                if !workspace.triggers.isEmpty {
-                    Image(systemName: "bolt.fill").foregroundStyle(.secondary)
-                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(backgroundColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.09),
+                            lineWidth: 0.75
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
         }
-    }
-}
 
-/// Keeps the first workspace row clear of the floating glass panel's top
-/// edge on macOS 26; pre-Tahoe the list sits under a real title bar and
-/// needs no extra inset.
-private struct WorkspaceListTopInset: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.contentMargins(.top, 8, for: .scrollContent)
-        } else {
-            content
+        private var backgroundColor: Color {
+            if isSelected {
+                return WorkspacesTab.activeBlue
+            }
+            return hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06)
         }
     }
 }

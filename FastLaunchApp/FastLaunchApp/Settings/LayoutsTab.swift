@@ -23,10 +23,10 @@ struct LayoutsTab: View {
                     .tag(layout.id)
                 }
             }
-            .frame(minWidth: 220)
+            .frame(minWidth: 190, idealWidth: 210)
 
             detailPane
-                .frame(minWidth: 320)
+                .frame(minWidth: 380)
         }
         .toolbar { toolbarContent }
         .alert("common.error", isPresented: .constant(errorMessage != nil)) {

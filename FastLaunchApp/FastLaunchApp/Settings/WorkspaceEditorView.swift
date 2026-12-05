@@ -144,7 +144,6 @@ struct WorkspaceEditorView: View {
             .animation(.easeInOut(duration: 0.18), value: isDirty)
         }
         .formStyle(.grouped)
-        .padding()
         .onChange(of: draft) { _, _ in
             // Editing while the "Saved" badge is still up — drop it so
             // the user can't mistake unsaved edits for saved state.
