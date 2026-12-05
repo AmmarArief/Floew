@@ -44,7 +44,7 @@ struct WorkspaceEditorView: View {
         Form {
             Section("workspace.editor.section.basics") {
                 TextField("workspace.editor.name", text: $draft.name)
-                Toggle("Pin to top of FastLaunch", isOn: $draft.isPinned)
+                Toggle("Pin to top of Fast Launch", isOn: $draft.isPinned)
                 PresetIconPicker(
                     selectedIcon: $draft.iconName,
                     fallbackIcon: draft.resolvedIconName

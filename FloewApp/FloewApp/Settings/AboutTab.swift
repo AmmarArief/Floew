@@ -40,7 +40,7 @@ struct AboutTab: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Text("A utility hub for your Mac.\nFastLaunch presets, window layouts, global shortcuts, and auto-triggers — right in the menu bar.")
+                    Text("A utility hub for your Mac.\nFast Launch presets, window layouts, global shortcuts, and auto-triggers — right in the menu bar.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

@@ -7,15 +7,15 @@ struct WhatsNewTab: View {
     }
 
     private let addedItems: [String] = [
-        "FastLaunch presets with customizable SF Symbol icons, Star/Pin sorting to keep favorites at the top, and an inline Launch Apps drawer showing live running indicators.",
+        "Fast Launch presets with customizable SF Symbol icons, Star/Pin sorting to keep favorites at the top, and an inline Launch Apps drawer showing live running indicators.",
         "Explicit Run button on every preset card so clicking a card inspects its apps safely without unexpectedly launching or rearranging windows.",
         "Portable JSON backup export and import in Settings → Advanced so you can move your presets, layouts, and preferences between Macs.",
-        "Direct tab deep-links from the menu bar popover straight into FastLaunch, Layouts, and Interaction settings."
+        "Direct tab deep-links from the menu bar popover straight into Fast Launch, Layouts, and Interaction settings."
     ]
 
     private let changedItems: [String] = [
         "Rebranded the macOS utility hub to Floew with a fresh geometric icon, dedicated floew:// URL scheme, and isolated application support directory.",
-        "Redesigned the menu bar popover into a compact, tabbed dark-glass control hub covering FastLaunch, Layouts, Auto-Triggers, and Controls.",
+        "Redesigned the menu bar popover into a compact, tabbed dark-glass control hub covering Fast Launch, Layouts, Auto-Triggers, and Controls.",
         "Rebuilt Settings with a searchable grouped sidebar, full-width horizontal preset switcher, card-based Interaction controls, and inline Keyboard Shortcut recorders."
     ]
 
@@ -31,7 +31,7 @@ struct WhatsNewTab: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 sectionEyebrow("SUMMARY")
-                Text("Floew v\(appVersion) brings together one-click FastLaunch app presets, snap & custom tree-split window layouts, global keyboard shortcuts, and automatic monitor/schedule/calendar triggers in a fast, zero-dependency native Swift macOS menu bar utility.")
+                Text("Floew v\(appVersion) brings together one-click Fast Launch app presets, snap & custom tree-split window layouts, global keyboard shortcuts, and automatic monitor/schedule/calendar triggers in a fast, zero-dependency native Swift macOS menu bar utility.")
                     .font(.system(size: 13))
                     .foregroundStyle(.primary.opacity(0.88))
                     .lineSpacing(3)

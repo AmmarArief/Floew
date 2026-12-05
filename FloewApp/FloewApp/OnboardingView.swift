@@ -13,8 +13,12 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "bolt.square")
-                .font(.system(size: 48))
+            Image("FloewBrandMark")
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 48, height: 48)
+                .foregroundStyle(.primary)
             Text("onboarding.accessibility.title")
                 .font(.title2)
                 .bold()

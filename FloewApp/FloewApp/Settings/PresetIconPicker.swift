@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Visual SF Symbol grid picker for choosing a FastLaunch preset's card icon.
+/// Visual SF Symbol grid picker for choosing a Fast Launch preset's card icon.
 struct PresetIconPicker: View {
     @Binding var selectedIcon: String?
     let fallbackIcon: String
@@ -60,7 +60,7 @@ struct PresetIconPicker: View {
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text("Preset icon")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Choose the icon shown on this FastLaunch card.")
+                    Text("Choose the icon shown on this Fast Launch card.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

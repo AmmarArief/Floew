@@ -76,8 +76,11 @@ struct MenuBarIllustration: View {
                 .opacity(ringOpacity)
                 .frame(width: 22, height: 22)
 
-            Image(systemName: "bolt.square")
-                .font(.system(size: 12))
+            Image("MenuBarIcon")
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 13, height: 13)
                 .foregroundStyle(.primary)
         }
     }

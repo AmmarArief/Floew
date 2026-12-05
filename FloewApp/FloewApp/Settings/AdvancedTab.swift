@@ -41,7 +41,7 @@ struct AdvancedTab: View {
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Take your setup to another Mac: export your FastLaunch presets, window layouts, and preferences to a JSON file and import them anytime.")
+                        Text("Take your setup to another Mac: export your Fast Launch presets, window layouts, and preferences to a JSON file and import them anytime.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -126,7 +126,7 @@ struct AdvancedTab: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Any deleted built-in layouts will be added back. Your custom layouts and FastLaunch presets remain untouched.")
+            Text("Any deleted built-in layouts will be added back. Your custom layouts and Fast Launch presets remain untouched.")
         }
     }
 

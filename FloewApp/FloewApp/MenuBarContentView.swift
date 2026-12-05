@@ -27,7 +27,7 @@ struct MenuBarContentView: View {
 
         var tooltip: String {
             switch self {
-            case .fastLaunch: return "Floew"
+            case .fastLaunch: return "Fast Launch"
             case .layouts:    return "Layouts"
             case .triggers:   return "Auto-Triggers"
             case .controls:   return "Controls"
@@ -36,7 +36,7 @@ struct MenuBarContentView: View {
 
         var sectionTitle: String {
             switch self {
-            case .fastLaunch: return "FASTLAUNCH"
+            case .fastLaunch: return "FAST LAUNCH"
             case .layouts:    return "LAYOUTS"
             case .triggers:   return "AUTO-TRIGGERS"
             case .controls:   return "CONTROLS"
@@ -121,9 +121,13 @@ struct MenuBarContentView: View {
     private var brandHeader: some View {
         HStack {
             Spacer()
-            FloewBrandMarkShape()
-                .fill(Color.primary)
-                .frame(width: 22, height: 22)
+            Image("FloewBrandMark")
+                .renderingMode(.template)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 24, height: 24)
+                .foregroundStyle(.primary)
                 .accessibilityLabel("Floew")
             Spacer()
         }
@@ -193,7 +197,7 @@ struct MenuBarContentView: View {
 
                 if workspaceStore.workspaces.isEmpty {
                     VStack(spacing: 6) {
-                        Text("No FastLaunch presets yet")
+                        Text("No Fast Launch presets yet")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                         Text("Bundle apps, a window layout, and Focus mode into one click.")
@@ -1401,51 +1405,6 @@ private struct FooterPillButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-    }
-}
-
-/// Pure SwiftUI Shape for the FastLaunch F-Tiles vector mark (reliably tinted with
-/// `.fill(Color.primary)` inside MenuBarExtra window vibrancy).
-private struct FloewBrandMarkShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let s = min(rect.width, rect.height) / 256.0
-        let tx = rect.minX + (rect.width - 256.0 * s) / 2.0
-        let ty = rect.minY + (rect.height - 256.0 * s) / 2.0
-
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: tx + x * s, y: ty + y * s)
-        }
-
-        var path = Path()
-
-        // Left vertical pane (spine of F)
-        path.addRoundedRect(
-            in: CGRect(x: tx + 44 * s, y: ty + 42 * s, width: 58 * s, height: 172 * s),
-            cornerSize: CGSize(width: 14 * s, height: 14 * s),
-            style: .continuous
-        )
-
-        // Slanted 60-deg velocity blade helper
-        func addBlade(xL: CGFloat, y0: CGFloat, y1: CGFloat, xTR: CGFloat) {
-            let tan60: CGFloat = 1.7320508
-            let xBR = xTR - (y1 - y0) / tan60
-            let rL: CGFloat = 14 * s
-            let rTR: CGFloat = 9 * s
-            let rBR: CGFloat = 14 * s
-
-            var blade = Path()
-            blade.move(to: pt(xL + 14, y0))
-            blade.addArc(tangent1End: pt(xTR, y0), tangent2End: pt(xBR, y1), radius: rTR)
-            blade.addArc(tangent1End: pt(xBR, y1), tangent2End: pt(xL, y1), radius: rBR)
-            blade.addArc(tangent1End: pt(xL, y1), tangent2End: pt(xL, y0), radius: rL)
-            blade.addArc(tangent1End: pt(xL, y0), tangent2End: pt(xTR, y0), radius: rL)
-            blade.closeSubpath()
-            path.addPath(blade)
-        }
-
-        addBlade(xL: 120, y0: 42, y1: 98, xTR: 218)
-        addBlade(xL: 120, y0: 116, y1: 168, xTR: 192)
-        return path
     }
 }
 

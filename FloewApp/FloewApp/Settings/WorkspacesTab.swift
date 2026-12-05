@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import FloewCore
 
-/// Settings → FastLaunch presets tab.
+/// Settings → Fast Launch presets tab.
 ///
 /// Uses a horizontal preset selector strip above a full-width editor instead of
 /// a three-column split, avoiding a mostly-empty middle list column and giving
@@ -115,7 +115,7 @@ struct WorkspacesTab: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(layoutStore.layouts.isEmpty)
-                .help("New FastLaunch preset")
+                .help("New Fast Launch preset")
             }
             .padding(.vertical, 2)
         }
@@ -137,7 +137,7 @@ struct WorkspacesTab: View {
                 Image(systemName: "bolt.circle")
                     .font(.system(size: 32))
                     .foregroundStyle(.tertiary)
-                Text("No FastLaunch presets yet")
+                Text("No Fast Launch presets yet")
                     .font(.headline)
                     .foregroundStyle(.secondary)
                 Button("Create Preset", action: newWorkspace)

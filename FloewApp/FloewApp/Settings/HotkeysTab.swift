@@ -3,7 +3,7 @@ import SwiftUI
 import FloewCore
 
 /// Settings → Keyboard shortcuts tab.
-/// Groups FastLaunch preset hotkeys and window layout hotkeys into clean
+/// Groups Fast Launch preset hotkeys and window layout hotkeys into clean
 /// Vorssaint-style rounded rows with inline shortcut recording, clear, and reset.
 struct HotkeysTab: View {
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
@@ -27,7 +27,7 @@ struct HotkeysTab: View {
 
             if !workspaceVM.workspaces.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SettingsSectionHeading("FastLaunch Presets")
+                    SettingsSectionHeading("Fast Launch Presets")
 
                     VStack(spacing: 8) {
                         ForEach(Workspace.sortedWithPinnedFirst(workspaceVM.workspaces)) { workspace in

@@ -49,38 +49,134 @@ struct LayoutsTab: View {
     }
 
     private var layoutStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(layoutVM.layouts) { layout in
-                    let isSelected = activeSelectionID == layout.id
-                    LayoutPillTab(layout: layout, isSelected: isSelected) {
-                        withAnimation(.easeOut(duration: 0.14)) {
-                            selectedID = layout.id
+        let layouts = layoutVM.layouts
+        let activeIndex = layouts.firstIndex(where: { $0.id == activeSelectionID }) ?? 0
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("Layouts (\(layouts.count))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                if layouts.count > 4 {
+                    Text("· Scroll or use arrows to browse all")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+            }
+
+            ScrollViewReader { proxy in
+                HStack(spacing: 6) {
+                    if layouts.count > 4 {
+                        StripNavButton(
+                            systemName: "chevron.left",
+                            isDisabled: activeIndex <= 0,
+                            helpText: "Previous layout"
+                        ) {
+                            let prevIdx = max(0, activeIndex - 1)
+                            let targetID = layouts[prevIdx].id
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                selectedID = targetID
+                                proxy.scrollTo(targetID, anchor: .center)
+                            }
+                        }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        HStack(spacing: 8) {
+                            ForEach(layouts) { layout in
+                                let isSelected = activeSelectionID == layout.id
+                                LayoutPillTab(layout: layout, isSelected: isSelected) {
+                                    withAnimation(.easeOut(duration: 0.14)) {
+                                        selectedID = layout.id
+                                        proxy.scrollTo(layout.id, anchor: .center)
+                                    }
+                                }
+                                .id(layout.id)
+                            }
+
+                            Button(action: newLayout) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text("New")
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                                        .foregroundStyle(Color.primary.opacity(0.18))
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .help("layouts.new.template.help")
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.trailing, 8)
+                    }
+                    .mask(
+                        HStack(spacing: 0) {
+                            Rectangle()
+                            LinearGradient(
+                                colors: [.black, .black.opacity(0.25)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: layouts.count > 4 ? 22 : 0)
+                        }
+                    )
+
+                    if layouts.count > 4 {
+                        StripNavButton(
+                            systemName: "chevron.right",
+                            isDisabled: activeIndex >= layouts.count - 1,
+                            helpText: "Next layout"
+                        ) {
+                            let nextIdx = min(layouts.count - 1, activeIndex + 1)
+                            let targetID = layouts[nextIdx].id
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                selectedID = targetID
+                                proxy.scrollTo(targetID, anchor: .center)
+                            }
                         }
                     }
                 }
-
-                Button(action: newLayout) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("New")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .foregroundStyle(Color.primary.opacity(0.18))
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("layouts.new.template.help")
             }
-            .padding(.vertical, 2)
+        }
+    }
+
+    private struct StripNavButton: View {
+        let systemName: String
+        let isDisabled: Bool
+        let helpText: String
+        let action: () -> Void
+
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: systemName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(isDisabled ? 0.25 : 0.85))
+                    .frame(width: 24, height: 34)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(hovering && !isDisabled ? Color.primary.opacity(0.14) : Color.primary.opacity(0.06))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(isDisabled)
+            .help(helpText)
+            .onHover { hovering = $0 }
         }
     }
 

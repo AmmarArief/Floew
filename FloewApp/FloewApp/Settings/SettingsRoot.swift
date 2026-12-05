@@ -9,7 +9,7 @@ final class SettingsNavigation: ObservableObject {
 }
 
 /// Root view of the Settings window. Grouped sidebar navigation with live search:
-/// Essentials (FastLaunch, Layouts, Interaction) + App (Keyboard shortcuts, Advanced, About, What's New).
+/// Essentials (Fast Launch, Layouts, Interaction) + App (Keyboard shortcuts, Advanced, About, What's New).
 struct SettingsRoot: View {
     enum Tab: String, CaseIterable, Identifiable {
         case workspaces
@@ -24,7 +24,7 @@ struct SettingsRoot: View {
 
         var title: String {
             switch self {
-            case .workspaces:  return "FastLaunch"
+            case .workspaces:  return "Fast Launch"
             case .layouts:     return "Layouts"
             case .interaction: return "Interaction"
             case .hotkeys:     return "Keyboard shortcuts"

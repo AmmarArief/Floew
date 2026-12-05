@@ -31,6 +31,11 @@ private struct MenuBarLabel: View {
     @ObservedObject var coordinator: Coordinator
 
     var body: some View {
-        Image(systemName: coordinator.freeMode ? "pause.rectangle" : "bolt.square")
+        if coordinator.freeMode {
+            Image(systemName: "pause.rectangle")
+        } else {
+            Image("MenuBarIcon")
+                .renderingMode(.template)
+        }
     }
 }
