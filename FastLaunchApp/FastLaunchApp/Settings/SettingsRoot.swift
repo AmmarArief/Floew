@@ -1,8 +1,15 @@
+import Combine
 import SwiftUI
 
-/// Root view of the Settings window. Sidebar nav with 5 tabs in the V0.4 order
-/// locked by spec §4.15: Workspaces (first-class marquee) → Layouts → Hotkeys
-/// → Interaction → About.
+/// Shared tab state so the menu bar popover can jump straight to a specific
+/// Settings tab (e.g. "Manage layouts in Settings" → `.layouts`).
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published var selectedTab: SettingsRoot.Tab = .workspaces
+}
+
+/// Root view of the Settings window. Sidebar nav with 5 tabs:
+/// FastLaunch (presets) → Layouts → Hotkeys → Interaction → About.
 struct SettingsRoot: View {
     enum Tab: String, CaseIterable, Identifiable {
         case workspaces, layouts, hotkeys, interaction, about
@@ -32,21 +39,20 @@ struct SettingsRoot: View {
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @EnvironmentObject var workspaceVM: WorkspaceStoreViewModel
+    @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
     let exportDiagnostics: () async -> Void
 
-    @State private var selection: Tab = .workspaces
-
     var body: some View {
         NavigationSplitView {
-            List(Tab.allCases, selection: $selection) { tab in
+            List(Tab.allCases, selection: $navigation.selectedTab) { tab in
                 Label(tab.label, systemImage: tab.symbol).tag(tab)
             }
             .navigationSplitViewColumnWidth(min: 185, ideal: 205, max: 240)
         } detail: {
             Group {
-                switch selection {
+                switch navigation.selectedTab {
                 case .workspaces:
                     WorkspacesTab(
                         workspaceStore: workspaceVM,

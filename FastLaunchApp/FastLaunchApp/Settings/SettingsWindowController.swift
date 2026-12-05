@@ -10,6 +10,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let layoutVM: LayoutStoreViewModel
     private let settingsVM: SettingsStoreViewModel
     private let workspaceVM: WorkspaceStoreViewModel
+    private let navigation = SettingsNavigation()
 
     init(
         layoutVM: LayoutStoreViewModel,
@@ -24,6 +25,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.workspaceVM = workspaceVM
         let host = NSHostingController(
             rootView: SettingsRoot(
+                navigation: navigation,
                 calendarPermissionRequester: calendarPermissionRequester,
                 reopenWelcome: reopenWelcome,
                 exportDiagnostics: exportDiagnostics
@@ -63,7 +65,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) is not supported for SettingsWindowController")
     }
 
-    func show() {
+    func show(tab: SettingsRoot.Tab? = nil) {
+        if let tab {
+            navigation.selectedTab = tab
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)

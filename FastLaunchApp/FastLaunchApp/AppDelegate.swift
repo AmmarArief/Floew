@@ -352,8 +352,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     @MainActor
-    func openSettings() {
-        settingsWindow.show()
+    func openSettings(tab: SettingsRoot.Tab? = nil) {
+        settingsWindow.show(tab: tab)
     }
 
     /// Shows the welcome window on the very first launch, regardless of

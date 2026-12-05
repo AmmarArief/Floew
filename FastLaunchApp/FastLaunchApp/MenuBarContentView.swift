@@ -257,7 +257,7 @@ struct MenuBarContentView: View {
 
                 Button {
                     closePanel()
-                    appDelegate.openSettings()
+                    appDelegate.openSettings(tab: .workspaces)
                 } label: {
                     HStack {
                         Text("Manage presets in Settings")
@@ -350,7 +350,7 @@ struct MenuBarContentView: View {
 
                 layoutChipsSection
 
-                Text("Click a layout to tile windows. Press hotkeys anytime.")
+                Text("Click a layout to arrange windows, or press its hotkey anytime.")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -364,7 +364,7 @@ struct MenuBarContentView: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9.5, weight: .semibold))
                             .rotationEffect(.degrees(showLayoutOptions ? 90 : 0))
-                        Text("Options")
+                        Text("Quick options")
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                     }
@@ -377,8 +377,13 @@ struct MenuBarContentView: View {
                     VStack(spacing: 8) {
                         compactToggleRow(
                             title: "Smooth animations",
-                            subtitle: "\(settingsStore.animation.durationMs) ms",
+                            subtitle: "\(settingsStore.animation.durationMs) ms · Change speed in Controls",
                             isOn: animationEnabledBinding
+                        )
+                        compactToggleRow(
+                            title: "Drag-to-swap windows",
+                            subtitle: "Drag tiled windows to swap or resize",
+                            isOn: dragSwapEnabledBinding
                         )
                         compactToggleRow(
                             title: "Reserve Dock space",
@@ -392,11 +397,22 @@ struct MenuBarContentView: View {
 
                 CardDivider()
 
-                compactToggleRow(
-                    title: "Drag-to-swap windows",
-                    subtitle: "Drag tiled windows to swap or resize",
-                    isOn: dragSwapEnabledBinding
-                )
+                Button {
+                    closePanel()
+                    appDelegate.openSettings(tab: .layouts)
+                } label: {
+                    HStack {
+                        Text("Manage layouts in Settings")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.primary.opacity(0.88))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -512,17 +528,18 @@ struct MenuBarContentView: View {
 
                 let triggers = configuredTriggers
                 if triggers.isEmpty {
-                    VStack(spacing: 5) {
-                        Text("No auto-triggers configured")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text("Auto-launch presets on monitor connect, schedule, or calendar events.")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                            .multilineTextAlignment(.center)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Run presets automatically")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.primary.opacity(0.9))
+                        VStack(alignment: .leading, spacing: 5) {
+                            triggerExplainRow(icon: "display", text: "Monitor — when a display connects or disconnects")
+                            triggerExplainRow(icon: "clock", text: "Schedule — at a chosen time & weekday")
+                            triggerExplainRow(icon: "calendar", text: "Calendar — when a matching event starts")
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
                 } else {
                     VStack(spacing: 6) {
                         ForEach(triggers) { item in
@@ -564,7 +581,7 @@ struct MenuBarContentView: View {
 
                 Button {
                     closePanel()
-                    appDelegate.openSettings()
+                    appDelegate.openSettings(tab: .workspaces)
                 } label: {
                     HStack {
                         Text("Configure triggers in Settings")
@@ -640,9 +657,28 @@ struct MenuBarContentView: View {
 
                 compactToggleRow(
                     title: "Reserve Dock space",
-                    subtitle: "Keep Dock margin on all displays",
+                    subtitle: "Keep bottom margin so Dock never covers windows",
                     isOn: dockReserveBinding
                 )
+
+                CardDivider()
+
+                Button {
+                    closePanel()
+                    appDelegate.openSettings(tab: .interaction)
+                } label: {
+                    HStack {
+                        Text("Animation & interaction settings")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.primary.opacity(0.88))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -787,6 +823,20 @@ struct MenuBarContentView: View {
     }
 
     // MARK: - Helpers & Bindings
+
+    private func triggerExplainRow(icon: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Self.activePillBlue)
+                .frame(width: 14, height: 14)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
     private func compactToggleRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
         HStack(alignment: .center, spacing: 8) {
