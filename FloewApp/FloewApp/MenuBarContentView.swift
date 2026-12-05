@@ -55,11 +55,11 @@ struct MenuBarContentView: View {
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
     @ObservedObject var starPrompt: StarPromptTracker
+    var onClose: () -> Void = {}
 
     @State private var selectedTab: MenuTab = .fastLaunch
     @State private var inspectedPresetID: UUID?
     @State private var showLayoutOptions: Bool = false
-    @State private var panelWindow: NSWindow?
     @Namespace private var tabIndicatorNS
 
     var body: some View {
@@ -71,7 +71,7 @@ struct MenuBarContentView: View {
             }
         }
         .frame(width: 296)
-        .background(PanelWindowAccessor(window: $panelWindow))
+        .fixedSize(horizontal: false, vertical: true)
         .onExitCommand { closePanel() }
     }
 
@@ -901,7 +901,7 @@ struct MenuBarContentView: View {
     }
 
     private func closePanel() {
-        panelWindow?.orderOut(nil)
+        onClose()
     }
 
     private func launchSingleApp(bundleID: String) {
@@ -1405,20 +1405,5 @@ private struct FooterPillButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-    }
-}
-
-/// Grabs the NSWindow hosting the panel content so actions can dismiss it.
-private struct PanelWindowAccessor: NSViewRepresentable {
-    @Binding var window: NSWindow?
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { window = view.window }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async { window = nsView.window }
     }
 }

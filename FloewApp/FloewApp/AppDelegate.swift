@@ -67,6 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// (preserving the TCC `com.apple.macl` xattr so Accessibility survives).
     let updateInstaller = UpdateInstaller()
 
+    /// Status bar item and centered `NSPopover` (with native top caret arrow).
+    @MainActor
+    private var menuBarController: MenuBarPopoverController?
+
     /// Single shared instance — re-shown on subsequent "Settings…" clicks
     /// rather than recreated, so view-model state survives close/reopen.
     @MainActor
@@ -268,6 +272,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         // Starts permission polling + notification helper + hotkey registrar.
         coordinator.start()
+
+        // Install centered menu bar status item + NSPopover.
+        self.menuBarController = MenuBarPopoverController(
+            appDelegate: self,
+            coordinator: coordinator,
+            workspaceStore: workspaceVM,
+            layoutStore: layoutVM,
+            settingsStore: settingsVM,
+            starPrompt: starPrompt,
+            updateChecker: updateChecker,
+            updateInstaller: updateInstaller
+        )
 
         // Wire V0.4 app-layer bridges. NotificationHelper lives on the
         // Coordinator and is created in `start()`, so this chain runs
