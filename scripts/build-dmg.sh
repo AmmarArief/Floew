@@ -41,7 +41,7 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d "/Applications/Xcode.app/Contents/Developer"
 fi
 
 echo "==> Cleaning previous build artifacts…"
-rm -rf "$BUILD_DIR" "$STAGE_DIR" "$DIST_DIR/$DMG_NAME" "$DMG_RW"
+rm -rf "$BUILD_DIR" "$STAGE_DIR" "$DIST_DIR/$APP_NAME" "$DIST_DIR/$DMG_NAME" "$DMG_RW"
 mkdir -p "$DIST_DIR"
 
 if [[ ! -f "$ICON_ICNS" && -f "scripts/generate-icon.py" ]]; then
