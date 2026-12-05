@@ -37,34 +37,66 @@ struct CustomLayoutCanvasEditor: View {
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("layouts.editor.name", text: $draft.name)
-                .textFieldStyle(.roundedBorder)
+        SettingsScrollPage {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading("Custom Layout")
 
-            HStack {
-                Text(String(format: String(localized: "layouts.custom.slot_count"), currentTree.slotCount))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            Text("Name")
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 90, alignment: .leading)
+                            TextField("layouts.editor.name", text: $draft.name)
+                                .textFieldStyle(.roundedBorder)
+                        }
+
+                        HStack {
+                            Text("layouts.custom.canvas_hint")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(String(format: String(localized: "layouts.custom.slot_count"), currentTree.slotCount))
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.primary.opacity(0.08)))
+                        }
+                    }
+                }
             }
 
-            Text("layouts.custom.canvas_hint")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading("Interactive Canvas")
 
-            canvas
+                SettingsCard(padding: 14) {
+                    canvas
+                }
+            }
 
-            Spacer(minLength: 0)
-
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
-                Button("settings.action.cancel", action: onCancel)
-                Button("settings.action.save", action: onSave)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave)
+                SettingsPillButton(title: "Cancel", isDisabled: !canSave) {
+                    onCancel()
+                }
+                Button(action: onSave) {
+                    Text("Save changes")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(SettingsTheme.accentBlue)
+                        )
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave)
+                .opacity(canSave ? 1.0 : 0.45)
             }
         }
-        .padding()
     }
 
     private var currentTree: LayoutNode {
@@ -76,9 +108,13 @@ struct CustomLayoutCanvasEditor: View {
             LayoutNodeEditorView(node: treeBinding, onDelete: nil)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
-        .background(Color.black.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .frame(minHeight: 260)
+        .background(Color.primary.opacity(0.05))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
+        .frame(height: 290)
     }
 
     /// Binding over `draft.customTree`. If the draft somehow arrives with a nil

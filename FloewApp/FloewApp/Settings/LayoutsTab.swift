@@ -1,32 +1,44 @@
 import SwiftUI
 import FloewCore
 
+/// Settings → Layouts tab.
+/// Uses a top horizontal layout selector strip above a full-width vertical
+/// card editor (matching the FastLaunch tab) instead of a cramped middle list.
 struct LayoutsTab: View {
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @State private var selectedID: UUID?
     @State private var errorMessage: String?
 
+    private var activeSelectionID: UUID? {
+        if let id = selectedID, layoutVM.layouts.contains(where: { $0.id == id }) {
+            return id
+        }
+        return layoutVM.layouts.first?.id
+    }
+
     var body: some View {
-        HSplitView {
-            List(selection: $selectedID) {
-                ForEach(layoutVM.layouts) { layout in
-                    HStack {
-                        LayoutThumbnail(layout: layout, size: CGSize(width: 32, height: 22))
-                            .padding(.trailing, 8)
-                        Text(layout.name)
-                        if layout.isPresetSeed && layout.isModified {
-                            Text("layouts.modified").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if let h = layout.hotkey { Text(h.displayString).foregroundStyle(.secondary) }
-                    }
-                    .tag(layout.id)
-                }
-            }
-            .frame(minWidth: 190, idealWidth: 210)
+        VStack(spacing: 0) {
+            layoutStrip
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+
+            Divider()
+                .opacity(0.4)
 
             detailPane
-                .frame(minWidth: 380)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear {
+            if selectedID == nil {
+                selectedID = layoutVM.layouts.first?.id
+            }
+        }
+        .onChange(of: layoutVM.layouts) { _, layouts in
+            if let id = selectedID, layouts.contains(where: { $0.id == id }) {
+                return
+            }
+            selectedID = layouts.first?.id
         }
         .toolbar { toolbarContent }
         .alert("common.error", isPresented: .constant(errorMessage != nil)) {
@@ -36,16 +48,60 @@ struct LayoutsTab: View {
         }
     }
 
+    private var layoutStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(layoutVM.layouts) { layout in
+                    let isSelected = activeSelectionID == layout.id
+                    LayoutPillTab(layout: layout, isSelected: isSelected) {
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            selectedID = layout.id
+                        }
+                    }
+                }
+
+                Button(action: newLayout) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("New")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .foregroundStyle(Color.primary.opacity(0.18))
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("layouts.new.template.help")
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     @ViewBuilder
     private var detailPane: some View {
-        if let id = selectedID,
+        if let id = activeSelectionID,
            let layout = layoutVM.layouts.first(where: { $0.id == id }) {
             LayoutDraftEditor(original: layout, layoutVM: layoutVM)
                 .id(layout.id)
         } else {
-            Text("layouts.detail.empty")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 10) {
+                Image(systemName: "rectangle.split.2x2")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.tertiary)
+                Text("layouts.detail.empty")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                Button("New Layout", action: newLayout)
+                    .buttonStyle(.borderedProminent)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -57,11 +113,6 @@ struct LayoutsTab: View {
             } label: { Image(systemName: "plus") }
                 .help("layouts.new.template.help")
 
-            // V0.7: a second create-new button that seeds `customTree = .leaf`,
-            // routing the new layout into the canvas editor instead of the
-            // template editor. The sidebar list and everything downstream
-            // (hotkey, store, plan, drag-swap) treats it identically to a
-            // template-based layout — only the EDITOR view differs.
             Button {
                 newCustomLayout()
             } label: { Image(systemName: "square.on.square.squareshape.controlhandles") }
@@ -70,7 +121,7 @@ struct LayoutsTab: View {
             Button {
                 deleteSelected()
             } label: { Image(systemName: "trash") }
-                .disabled(selectedID == nil)
+                .disabled(activeSelectionID == nil)
 
             Button {
                 resetSelectedSeed()
@@ -85,7 +136,7 @@ struct LayoutsTab: View {
     }
 
     private var isResettableSeedSelected: Bool {
-        guard let id = selectedID,
+        guard let id = activeSelectionID,
               let layout = layoutVM.layouts.first(where: { $0.id == id }) else { return false }
         return layout.isPresetSeed && layout.isModified
     }
@@ -108,13 +159,6 @@ struct LayoutsTab: View {
         }
     }
 
-    /// V0.7: inserts a new user-authored custom layout with a single-leaf
-    /// tree (full-screen slot). The user immediately sees the canvas editor
-    /// and can click the leaf to split it into their desired shape.
-    /// `template` / `slotProportions` are filled with sentinel values —
-    /// `toLayout()` ignores them while `customTree` is non-nil, and the
-    /// on-disk JSON decodes cleanly on older binaries (which would just
-    /// ignore the unfamiliar `customTree` key).
     private func newCustomLayout() {
         let new = CustomLayout(
             id: UUID(),
@@ -135,45 +179,93 @@ struct LayoutsTab: View {
     }
 
     private func deleteSelected() {
-        guard let id = selectedID else { return }
-        do { try layoutVM.store.delete(id: id); selectedID = nil }
-        catch { errorMessage = String(describing: error) }
+        guard let id = activeSelectionID else { return }
+        do {
+            try layoutVM.store.delete(id: id)
+            selectedID = layoutVM.layouts.first?.id
+        } catch {
+            errorMessage = String(describing: error)
+        }
     }
 
     private func resetSelectedSeed() {
-        guard let id = selectedID,
+        guard let id = activeSelectionID,
               let layout = layoutVM.layouts.first(where: { $0.id == id }),
               layout.isPresetSeed else { return }
         do { try layoutVM.store.resetSeed(id: id) }
         catch { errorMessage = String(describing: error) }
     }
+
+    private struct LayoutPillTab: View {
+        let layout: CustomLayout
+        let isSelected: Bool
+        let action: () -> Void
+
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    LayoutThumbnail(
+                        layout: layout,
+                        size: CGSize(width: 24, height: 16),
+                        tint: isSelected ? .white : SettingsTheme.accentBlue.opacity(0.9)
+                    )
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(layout.name)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(isSelected ? .white : .primary)
+                                .lineLimit(1)
+                            if layout.isPresetSeed && layout.isModified {
+                                Circle()
+                                    .fill(isSelected ? Color.white.opacity(0.8) : SettingsTheme.accentBlue)
+                                    .frame(width: 5, height: 5)
+                                    .help("Modified")
+                            }
+                        }
+
+                        if let chord = layout.hotkey {
+                            Text(chord.displayString)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(isSelected ? .white.opacity(0.82) : .secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(backgroundColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.09),
+                            lineWidth: 0.75
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+        }
+
+        private var backgroundColor: Color {
+            if isSelected {
+                return SettingsTheme.accentBlue
+            }
+            return hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06)
+        }
+    }
 }
 
 /// Wrapper owning a local `@State draft` copy of the selected layout so edits
-/// stay isolated from the store until Save. Paired with `.id(layout.id)` at
-/// the call site, which forces reinit on selection change and resets `@State`.
-///
-/// This mirrors the `WorkspaceEditorView` pattern (@State draft + explicit
-/// Save + `.id(...)` on the detail pane). Prior to this wrapper, LayoutsTab
-/// bound the editor directly to the store via a computed Binding, so the
-/// Save/Cancel buttons were empty stubs and changes streamed into the store
-/// on every slider tick — fine until `.onChange(of: draft.template)` in
-/// `LayoutEditorView` fired on sidebar selection swap (binding pointed at a
-/// different layout, so `draft.template` appeared to change) and silently
-/// wrote default proportions back to the destination layout, wiping the
-/// user's customizations. Keeping edits in `@State` breaks that reentry
-/// because a new wrapper instance owns a fresh `@State`, so `.onChange` only
-/// fires for actual user template-picker changes.
+/// stay isolated from the store until Save.
 private struct LayoutDraftEditor: View {
     @ObservedObject var layoutVM: LayoutStoreViewModel
     @State private var draft: CustomLayout
-    /// Snapshot of the draft as of the last successful save (or the initial
-    /// load if the user hasn't saved yet). Drives the dirty-state Save button:
-    /// when `draft == lastSaved`, there's nothing new to commit, so the Save
-    /// button darkens. Any edit diverges draft from lastSaved and re-enables it.
-    /// Cancel reverts to this snapshot, not the initial load — so a user who
-    /// saves, edits further, then cancels, returns to their saved state instead
-    /// of losing everything back to the pristine load.
     @State private var lastSaved: CustomLayout
     @State private var errorMessage: String?
 
@@ -187,9 +279,6 @@ private struct LayoutDraftEditor: View {
 
     var body: some View {
         Group {
-            // V0.7: branch on `customTree`. A non-nil tree means the user
-            // created this via the "+ Custom" button and wants the canvas
-            // editor. Nil means template-based — fall back to the V0.2 editor.
             if draft.customTree != nil {
                 CustomLayoutCanvasEditor(
                     draft: $draft,
@@ -216,10 +305,6 @@ private struct LayoutDraftEditor: View {
     private func save() {
         do {
             try layoutVM.store.update(draft)
-            // Snapshot the just-committed draft so the dirty-state computation
-            // sees "nothing to save" and the Save button darkens. Has to happen
-            // AFTER the successful store.update so a thrown error (hotkey
-            // conflict, etc.) doesn't fool the UI into thinking the save landed.
             lastSaved = draft
         } catch let LayoutStoreError.hotkeyConflict(existingResource) {
             errorMessage = String(format: String(localized: "hotkeys.conflict"), existingResource)

@@ -3,71 +3,153 @@ import FloewCore
 
 struct LayoutEditorView: View {
     @Binding var draft: CustomLayout
-    /// Parent computes whether the draft has unsaved changes relative to the
-    /// last-saved snapshot. When false, the Save button is disabled (darkened)
-    /// — standard dirty-state pattern.
     let canSave: Bool
     let onSave: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TextField("layouts.editor.name", text: $draft.name)
-                .textFieldStyle(.roundedBorder)
+        SettingsScrollPage {
+            // MARK: Layout Settings Card
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading("Layout Settings")
 
-            Picker("layouts.editor.template", selection: $draft.template) {
-                ForEach(LayoutTemplate.allCases, id: \.self) { tpl in
-                    Text(displayName(tpl)).tag(tpl)
-                }
-            }
-            .onChange(of: draft.template) { _, newTpl in
-                draft.slotProportions = newTpl.defaultProportions
-            }
-
-            ForEach(0..<draft.template.expectedProportionsCount, id: \.self) { i in
-                HStack {
-                    Text(sliderLabel(template: draft.template, index: i))
-                        .frame(width: 120, alignment: .leading)
-                    Slider(value: Binding(
-                        get: { draft.slotProportions.indices.contains(i) ? draft.slotProportions[i] : draft.template.defaultProportions[i] },
-                        set: { newVal in
-                            while draft.slotProportions.count <= i {
-                                draft.slotProportions.append(0.5)
-                            }
-                            draft.slotProportions[i] = newVal
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            Text("Name")
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 110, alignment: .leading)
+                            TextField("Layout name", text: $draft.name)
+                                .textFieldStyle(.roundedBorder)
                         }
-                    ), in: 0.1...0.9)
-                    Text(String(format: "%.0f%%", (draft.slotProportions.indices.contains(i) ? draft.slotProportions[i] : 0) * 100))
-                        .frame(width: 40)
-                }
-            }
 
-            GeometryReader { geo in
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.black.opacity(0.05))
-                    ForEach(Array(draft.template.slots(proportions: draft.slotProportions).enumerated()), id: \.offset) { _, slot in
-                        let r = slot.rect
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(Color.accentColor, lineWidth: 1.5)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.12)))
-                            .frame(width: max(0, geo.size.width * r.width - 4), height: max(0, geo.size.height * r.height - 4))
-                            .position(x: geo.size.width * (r.minX + r.width / 2),
-                                      y: geo.size.height * (r.minY + r.height / 2))
+                        SettingsDivider()
+
+                        HStack(spacing: 12) {
+                            Text("Template")
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 110, alignment: .leading)
+                            Picker("", selection: $draft.template) {
+                                ForEach(LayoutTemplate.allCases, id: \.self) { tpl in
+                                    Text(displayName(tpl)).tag(tpl)
+                                }
+                            }
+                            .labelsHidden()
+                            .onChange(of: draft.template) { _, newTpl in
+                                draft.slotProportions = newTpl.defaultProportions
+                            }
+                            Spacer()
+                        }
+
+                        if draft.template.expectedProportionsCount > 0 {
+                            SettingsDivider()
+
+                            VStack(spacing: 12) {
+                                ForEach(0..<draft.template.expectedProportionsCount, id: \.self) { i in
+                                    HStack(spacing: 12) {
+                                        Text(sliderLabel(template: draft.template, index: i))
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 110, alignment: .leading)
+                                        Slider(value: Binding(
+                                            get: {
+                                                draft.slotProportions.indices.contains(i)
+                                                    ? draft.slotProportions[i]
+                                                    : draft.template.defaultProportions[i]
+                                            },
+                                            set: { newVal in
+                                                while draft.slotProportions.count <= i {
+                                                    draft.slotProportions.append(0.5)
+                                                }
+                                                draft.slotProportions[i] = newVal
+                                            }
+                                        ), in: 0.1...0.9)
+                                        .tint(SettingsTheme.accentBlue)
+                                        Text(String(format: "%.0f%%", (draft.slotProportions.indices.contains(i) ? draft.slotProportions[i] : 0) * 100))
+                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 44, alignment: .trailing)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            .frame(maxHeight: 200)
 
-            HStack {
+            // MARK: Preview Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SettingsSectionHeading("Screen Preview")
+                    Spacer()
+                    let slotCount = draft.template.slots(proportions: draft.slotProportions).count
+                    Text("\(slotCount) \(slotCount == 1 ? "slot" : "slots")")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                SettingsCard(padding: 14) {
+                    GeometryReader { geo in
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(0.05))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+                                )
+
+                            let slots = draft.template.slots(proportions: draft.slotProportions)
+                            ForEach(Array(slots.enumerated()), id: \.offset) { idx, slot in
+                                let r = slot.rect
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(SettingsTheme.accentBlue.opacity(0.16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(SettingsTheme.accentBlue.opacity(0.85), lineWidth: 1.5)
+                                    )
+                                    .overlay(
+                                        Text("\(idx + 1)")
+                                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(.primary.opacity(0.75))
+                                    )
+                                    .frame(
+                                        width: max(0, geo.size.width * r.width - 8),
+                                        height: max(0, geo.size.height * r.height - 8)
+                                    )
+                                    .position(
+                                        x: geo.size.width * (r.minX + r.width / 2),
+                                        y: geo.size.height * (r.minY + r.height / 2)
+                                    )
+                            }
+                        }
+                    }
+                    .frame(height: 250)
+                }
+            }
+
+            // MARK: Action Bar
+            HStack(spacing: 10) {
                 Spacer()
-                Button("settings.action.cancel", action: onCancel)
-                Button("settings.action.save", action: onSave)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave)
+                SettingsPillButton(title: "Cancel", isDisabled: !canSave) {
+                    onCancel()
+                }
+                Button(action: onSave) {
+                    Text("Save changes")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(SettingsTheme.accentBlue)
+                        )
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave)
+                .opacity(canSave ? 1.0 : 0.45)
             }
         }
-        .padding()
     }
 
     private func displayName(_ tpl: LayoutTemplate) -> String {
