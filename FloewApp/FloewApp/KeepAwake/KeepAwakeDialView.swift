@@ -89,7 +89,7 @@ struct KeepAwakeGlyph: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .frame(width: size * 1.08, height: size * 1.08)
+                .frame(width: size * 1.44, height: size)
         }
     }
 }

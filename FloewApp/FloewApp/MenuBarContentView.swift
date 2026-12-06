@@ -168,7 +168,7 @@ struct MenuBarContentView: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 24, height: 24)
+                .frame(width: 36, height: 25)
                 .foregroundStyle(.primary)
                 .accessibilityLabel("Floew")
             Spacer()

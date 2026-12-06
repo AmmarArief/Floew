@@ -39,13 +39,13 @@ struct MenuBarIllustration: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .stroke(Self.accentBlue.opacity(0.75), lineWidth: 1)
                         )
-                        .frame(width: 24, height: 20)
+                        .frame(width: 28, height: 20)
 
                     Image("MenuBarIcon")
                         .renderingMode(.template)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 18, height: 13)
                         .foregroundStyle(.primary)
                 }
                 .overlay(alignment: .top) {

@@ -32,6 +32,8 @@ def find_actool():
 def write_appiconset_and_icns():
     master_path = BRAND_DIR / "floew-app-icon-1024.png"
     icon_1024 = Image.open(master_path).convert("RGB")
+    if icon_1024.size != (1024, 1024):
+        icon_1024 = icon_1024.resize((1024, 1024), Image.LANCZOS)
 
     # Keep native macOS 26+ Icon Composer bundle in sync
     bundle_assets = APPICON_BUNDLE / "Assets"
@@ -104,14 +106,17 @@ def write_template_imagesets():
     if not mark_path.exists():
         return
     mark_master = Image.open(mark_path).convert("RGBA")
-    for name, base_pt in [("MenuBarIcon", 18), ("FloewBrandMark", 32)]:
+    aspect = mark_master.width / mark_master.height
+    for name, base_h in [("MenuBarIcon", 18), ("FloewBrandMark", 32)]:
+        base_w = max(base_h, int(round(base_h * aspect)))
         imageset = ASSETS / f"{name}.imageset"
         imageset.mkdir(parents=True, exist_ok=True)
         entries = []
         for scale_num in (1, 2, 3):
             fname = f"{name}@{scale_num}x.png"
-            px = base_pt * scale_num
-            mark_master.resize((px, px), Image.LANCZOS).save(imageset / fname, "PNG")
+            w_px = base_w * scale_num
+            h_px = base_h * scale_num
+            mark_master.resize((w_px, h_px), Image.LANCZOS).save(imageset / fname, "PNG")
             entries.append({"filename": fname, "idiom": "universal", "scale": f"{scale_num}x"})
         contents = {
             "images": entries,

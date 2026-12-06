@@ -18,7 +18,9 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     nonisolated(unsafe) private var globalClickMonitor: Any?
     nonisolated(unsafe) private var localKeyMonitor: Any?
 
-    private static let updateBlue = NSColor(srgbRed: 0.22, green: 0.57, blue: 1.0, alpha: 1.0)
+    private static let updateRed = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1.0)
+    private static let floewIconSize = NSSize(width: 26, height: 18)
+    private static let symbolIconSize = NSSize(width: 18, height: 18)
 
     init(
         appDelegate: AppDelegate,
@@ -31,7 +33,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         updateChecker: UpdateChecker,
         updateInstaller: UpdateInstaller
     ) {
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
         self.settingsStore = settingsStore
         self.keepAwakeController = keepAwakeController
@@ -180,29 +182,44 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let keepAwakeRunning = keepAwakeController.isActive && !keepAwakeController.isPausedForLock
         let badgeText = keepAwakeConfig.showRemainingTimeInMenuBar ? keepAwakeController.menuBarBadgeText : nil
 
+        let hasBadge: Bool
         if let badgeText, !badgeText.isEmpty {
             let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
             button.attributedTitle = NSAttributedString(
                 string: " \(badgeText)",
                 attributes: [.font: font]
             )
-            statusItem.length = NSStatusItem.variableLength
+            button.imagePosition = .imageLeading
+            hasBadge = true
         } else {
             button.attributedTitle = NSAttributedString(string: "")
             button.title = ""
-            statusItem.length = NSStatusItem.squareLength
+            button.imagePosition = .imageOnly
+            hasBadge = false
         }
 
-        let targetSize = NSSize(width: 18, height: 18)
+        let activeStyle: KeepAwakeIconStyle
+        if availableVersion != nil, !isInstalling {
+            activeStyle = .floew
+        } else if keepAwakeRunning {
+            activeStyle = keepAwakeConfig.activeIconStyle
+        } else {
+            activeStyle = .floew
+        }
+
+        let targetSize = (activeStyle == .floew) ? Self.floewIconSize : Self.symbolIconSize
+        statusItem.length = (hasBadge || activeStyle == .floew)
+            ? NSStatusItem.variableLength
+            : NSStatusItem.squareLength
 
         if let version = availableVersion, !isInstalling {
             let source = statusBaseImage(style: .floew)
             if let source {
-                button.image = tintedStatusImage(source, size: targetSize, color: Self.updateBlue)
+                button.image = tintedStatusImage(source, size: targetSize, color: Self.updateRed)
             }
             button.toolTip = "Floew — Update v\(version) available"
         } else if keepAwakeRunning {
-            let source = statusBaseImage(style: keepAwakeConfig.activeIconStyle)
+            let source = statusBaseImage(style: activeStyle)
             let rgb = keepAwakeConfig.activeIconColor.rgb
             let tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
             if let source {

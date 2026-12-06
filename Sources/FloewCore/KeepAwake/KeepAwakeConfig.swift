@@ -158,7 +158,7 @@ public struct KeepAwakeConfig: Codable, Equatable, Sendable {
         movePointerSlightly: false,
         pointerMoveIntervalSeconds: 180,
         activeIconStyle: .floew,
-        activeIconColor: .amber
+        activeIconColor: .cobalt
     )
 
     public init(
@@ -175,7 +175,7 @@ public struct KeepAwakeConfig: Codable, Equatable, Sendable {
         movePointerSlightly: Bool = false,
         pointerMoveIntervalSeconds: Int = 180,
         activeIconStyle: KeepAwakeIconStyle = .floew,
-        activeIconColor: KeepAwakeIconColor = .amber
+        activeIconColor: KeepAwakeIconColor = .cobalt
     ) {
         self.defaultDuration = defaultDuration
         self.activateOnLaunch = activateOnLaunch
