@@ -267,10 +267,12 @@ struct MenuBarContentView: View {
                             let isRunningPreset = workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
                             let apps = AppBundleResolver.resolvedApps(for: preset)
+                            let runningCount = apps.filter(\.isRunning).count
                             FastLaunchPresetRow(
                                 preset: preset,
                                 layoutName: layout?.name,
                                 appCount: apps.count,
+                                runningCount: runningCount,
                                 lang: lang,
                                 isSelected: isInspected,
                                 isActiveWorkspace: isRunningPreset,
@@ -288,6 +290,9 @@ struct MenuBarContentView: View {
                                 onRun: {
                                     inspectedPresetID = preset.id
                                     activate(workspace: preset)
+                                },
+                                onStopAndSave: {
+                                    await coordinator.stopAndSaveWorkspace(id: preset.id)
                                 }
                             )
                         }
@@ -1234,6 +1239,9 @@ private struct FastLaunchPresetRow: View {
     let preset: Workspace
     let layoutName: String?
     let appCount: Int
+    /// Number of this preset's apps that are currently running. Drives the
+    /// Stop & Save affordance — hidden when nothing is running to stop.
+    let runningCount: Int
     let lang: AppLanguage
     let isSelected: Bool
     let isActiveWorkspace: Bool
@@ -1241,10 +1249,14 @@ private struct FastLaunchPresetRow: View {
     let onSelect: () -> Void
     let onTogglePin: () -> Void
     let onRun: () -> Void
+    let onStopAndSave: () async -> Void
 
     @State private var hoveringCard = false
     @State private var hoveringStar = false
     @State private var hoveringRun = false
+    @State private var hoveringStop = false
+    /// In-flight guard so double-clicks never fire two quit/snapshot passes.
+    @State private var isStopping = false
 
     private static let starGold = Color(red: 1.0, green: 0.80, blue: 0.24)
 
@@ -1303,6 +1315,44 @@ private struct FastLaunchPresetRow: View {
             .help(preset.isPinned ? lang.t("Unpin \(preset.name)", id: "Lepas sematan \(preset.name)") : lang.t("Pin \(preset.name) to top", id: "Sematkan \(preset.name) di atas"))
             .accessibilityLabel(preset.isPinned ? lang.t("Unpin \(preset.name)", id: "Lepas sematan \(preset.name)") : lang.t("Pin \(preset.name) to top", id: "Sematkan \(preset.name) di atas"))
             .onHover { hoveringStar = $0 }
+
+            // Stop & Save — snapshots window positions, then quits the running
+            // apps. Only shown while at least one app is actually running.
+            if runningCount > 0 {
+                Button(action: stopAndSave) {
+                    Group {
+                        if isStopping {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .scaleEffect(0.65)
+                                .tint(stopButtonTint)
+                        } else {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                    }
+                    .foregroundStyle(stopButtonTint)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(stopButtonBackground)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(
+                                isSelected ? Color.white.opacity(0.22) : Color.red.opacity(0.20),
+                                lineWidth: 0.75
+                            )
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(isStopping)
+                .help(lang.t("Save window positions & stop apps", id: "Simpan posisi window & tutup aplikasi"))
+                .accessibilityLabel(lang.t("Save window positions & stop apps", id: "Simpan posisi window & tutup aplikasi"))
+                .onHover { hoveringStop = $0 }
+                .transition(.opacity)
+            }
 
             // Explicit Run button so launching apps/layout is always intentional.
             Button(action: onRun) {
@@ -1365,10 +1415,29 @@ private struct FastLaunchPresetRow: View {
             let unit = lang.t(appCount == 1 ? "app" : "apps", id: "aplikasi")
             parts.append("\(appCount) \(unit)")
         }
-        if let layoutName {
+        if hasSavedPositions {
+            parts.append(lang.t("Saved positions", id: "Posisi tersimpan"))
+        } else if let layoutName {
             parts.append(layoutName)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Fast Launch will restore this preset's own snapshots instead of the
+    /// template layout, so say so in the subtitle.
+    private var hasSavedPositions: Bool {
+        preset.rememberWindowPositions && !preset.savedWindowPositions.isEmpty
+    }
+
+    private func stopAndSave() {
+        guard !isStopping else { return }
+        isStopping = true
+        Task { @MainActor in
+            await onStopAndSave()
+            // Keep the spinner up briefly so the action reads as deliberate.
+            try? await Task.sleep(for: .milliseconds(450))
+            withAnimation(.easeOut(duration: 0.15)) { isStopping = false }
+        }
     }
 
     private var backgroundColor: Color {
@@ -1389,6 +1458,28 @@ private struct FastLaunchPresetRow: View {
         return hoveringRun && !isRunDisabled
             ? Color.primary.opacity(0.22)
             : Color.primary.opacity(0.11)
+    }
+
+    /// Crimson reads as "stop" without shouting; on the selected (blue) card it
+    /// flips to white so the buttons stay a matched pair.
+    private var stopButtonTint: Color {
+        if isStopping {
+            return isSelected ? Color.white.opacity(0.75) : Color.secondary
+        }
+        return isSelected
+            ? Color.white
+            : Color(red: 0.89, green: 0.28, blue: 0.30)
+    }
+
+    private var stopButtonBackground: Color {
+        if isSelected {
+            return hoveringStop && !isStopping
+                ? Color.white.opacity(0.32)
+                : Color.white.opacity(0.18)
+        }
+        return hoveringStop && !isStopping
+            ? Color.red.opacity(0.18)
+            : Color.red.opacity(0.09)
     }
 }
 
