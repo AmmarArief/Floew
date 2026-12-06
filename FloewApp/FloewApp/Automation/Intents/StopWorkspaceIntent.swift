@@ -5,7 +5,7 @@ import FloewCore
 struct StopWorkspaceIntent: AppIntent {
     static var title: LocalizedStringResource = "Save & Stop Floew Workspace"
     static var description = IntentDescription("Save the current window positions of a Floew Workspace's apps, then quit those apps.")
-    static var openAppWhenRun: Bool = true
+    static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Workspace")
     var workspace: WorkspaceEntity

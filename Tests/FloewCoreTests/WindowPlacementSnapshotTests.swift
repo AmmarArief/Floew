@@ -66,6 +66,29 @@ final class WindowPlacementSnapshotTests: XCTestCase {
         XCTAssertEqual(snap.windowIndex, 0)
     }
 
+    func testDecodingClampsOutOfRangeValues() throws {
+        let json = """
+        {
+          "bundleID": "com.example.app",
+          "windowIndex": -3,
+          "displayName": "Built-in Display",
+          "x": 50.0,
+          "y": -2.5,
+          "width": -1.0,
+          "height": 9.0,
+          "capturedAt": 0
+        }
+        """
+
+        let decoded = try JSONDecoder().decode(WindowPlacementSnapshot.self, from: Data(json.utf8))
+
+        XCTAssertEqual(decoded.windowIndex, 0)
+        XCTAssertEqual(decoded.x, 1.0)
+        XCTAssertEqual(decoded.y, 0.0)
+        XCTAssertEqual(decoded.width, 0.05)
+        XCTAssertEqual(decoded.height, 1.0)
+    }
+
     func testResolvedFrameClampsInsideVisibleFrame() {
         let visible = CGRect(x: 100, y: 200, width: 800, height: 600)
         let snap = WindowPlacementSnapshot(

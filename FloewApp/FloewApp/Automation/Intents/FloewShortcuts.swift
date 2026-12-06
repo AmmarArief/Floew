@@ -1,6 +1,6 @@
 import AppIntents
 
-/// Surfaces all 6 intents in Shortcuts.app, Spotlight, and Siri.
+/// Surfaces Floew intents in Shortcuts.app, Spotlight, and Siri.
 /// Phrases prefix with `\(.applicationName)` to disambiguate from
 /// macOS-system "workspace" / "layout" vocabulary.
 struct FloewShortcuts: AppShortcutsProvider {

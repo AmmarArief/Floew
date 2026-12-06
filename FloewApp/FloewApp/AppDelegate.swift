@@ -374,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             windowPositionRecorder: windowRecorder,
             windowAnimator: coordinator.windowAnimator,
             animationConfig: { [weak self] in self?.settingsStore.animation ?? .default },
+            isLayoutPaused: { [weak self] in self?.coordinator.freeMode ?? false },
             diagnostics: diagnostics.sink
         )
         self.workspaceActivator = activator

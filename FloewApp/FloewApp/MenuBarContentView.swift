@@ -267,12 +267,10 @@ struct MenuBarContentView: View {
                             let isRunningPreset = workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
                             let apps = AppBundleResolver.resolvedApps(for: preset)
-                            let runningCount = apps.filter(\.isRunning).count
                             FastLaunchPresetRow(
                                 preset: preset,
                                 layoutName: layout?.name,
                                 appCount: apps.count,
-                                runningCount: runningCount,
                                 lang: lang,
                                 isSelected: isInspected,
                                 isActiveWorkspace: isRunningPreset,
@@ -290,9 +288,6 @@ struct MenuBarContentView: View {
                                 onRun: {
                                     inspectedPresetID = preset.id
                                     activate(workspace: preset)
-                                },
-                                onStopAndSave: {
-                                    await coordinator.stopAndSaveWorkspace(id: preset.id)
                                 }
                             )
                         }
@@ -339,50 +334,66 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private func launchAppsSection(for preset: Workspace, apps: [ResolvedAppInfo]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Text("\(lang.t("Launch Apps", id: "Aplikasi")) · \(preset.name)")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer()
-                if !apps.isEmpty {
-                    let runningCount = apps.filter(\.isRunning).count
-                    Text(
-                        runningCount > 0
-                            ? "\(runningCount)/\(apps.count) \(lang.t("running", id: "aktif"))"
-                            : "\(apps.count) \(lang.t("apps", id: "aplikasi"))"
-                    )
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.tertiary)
+        let runningCount = apps.filter(\.isRunning).count
+        VStack(alignment: .leading, spacing: 8) {
+            FastLaunchActionBar(
+                preset: preset,
+                appCount: apps.count,
+                runningCount: runningCount,
+                lang: lang,
+                onLaunch: {
+                    inspectedPresetID = preset.id
+                    activate(workspace: preset)
+                },
+                onSaveAndClose: {
+                    await coordinator.stopAndSaveWorkspace(id: preset.id)
                 }
-            }
+            )
 
-            if apps.isEmpty {
-                Text(lang.t(
-                    "No apps assigned to \(preset.name) yet.",
-                    id: "Belum ada aplikasi untuk \(preset.name)."
-                ))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .padding(.vertical, 2)
-            } else {
-                let appRows = VStack(spacing: 2) {
-                    ForEach(apps) { app in
-                        InstalledAppLaunchRow(app: app) {
-                            launchSingleApp(bundleID: app.bundleID)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Text("\(lang.t("Launch Apps", id: "Aplikasi")) · \(preset.name)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    if !apps.isEmpty {
+                        Text(
+                            runningCount > 0
+                                ? "\(runningCount)/\(apps.count) \(lang.t("running", id: "aktif"))"
+                                : "\(apps.count) \(lang.t("apps", id: "aplikasi"))"
+                        )
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                if apps.isEmpty {
+                    Text(lang.t(
+                        "No apps assigned to \(preset.name) yet.",
+                        id: "Belum ada aplikasi untuk \(preset.name)."
+                    ))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 2)
+                } else {
+                    let appRows = VStack(spacing: 2) {
+                        ForEach(apps) { app in
+                            InstalledAppLaunchRow(app: app) {
+                                launchSingleApp(bundleID: app.bundleID)
+                            }
                         }
                     }
-                }
 
-                if apps.count > 5 {
-                    ScrollView(.vertical, showsIndicators: true) {
+                    if apps.count > 5 {
+                        ScrollView(.vertical, showsIndicators: true) {
+                            appRows
+                                .padding(.trailing, 2)
+                        }
+                        .frame(height: 145)
+                    } else {
                         appRows
-                            .padding(.trailing, 2)
                     }
-                    .frame(height: 145)
-                } else {
-                    appRows
                 }
             }
         }
@@ -548,24 +559,56 @@ struct MenuBarContentView: View {
     private var controlsCard: some View {
         PanelCard {
             VStack(alignment: .leading, spacing: 10) {
-                controlToggleRow(
-                    icon: coordinator.freeMode ? "pause.circle.fill" : "rectangle.split.2x2",
-                    iconTint: coordinator.freeMode
-                        ? Color(red: 0.96, green: 0.62, blue: 0.16)
-                        : Self.activePillBlue,
-                    title: lang.t("Window layouts", id: "Tata letak jendela"),
-                    statusPill: coordinator.freeMode
-                        ? lang.t("Paused", id: "Dijeda")
-                        : lang.t("On", id: "Aktif"),
-                    statusTint: coordinator.freeMode
-                        ? Color(red: 0.96, green: 0.62, blue: 0.16)
-                        : Color(red: 0.22, green: 0.78, blue: 0.44),
-                    subtitle: lang.t(
-                        "Turn off to pause layout shortcuts, snapping, and drag-swap. Fast Launch and Keep Awake keep working.",
-                        id: "Matikan untuk menjeda pintasan layout, tata letak jendela, dan drag-swap. Fast Launch dan Keep Awake tetap jalan."
-                    ),
-                    isOn: tilingActiveBinding
-                )
+                VStack(alignment: .leading, spacing: 8) {
+                    controlToggleRow(
+                        icon: coordinator.freeMode ? "pause.circle.fill" : "rectangle.split.2x2",
+                        iconTint: coordinator.freeMode
+                            ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                            : Self.activePillBlue,
+                        title: lang.t("Window layouts", id: "Tata letak jendela"),
+                        statusPill: coordinator.freeMode
+                            ? lang.t("Paused", id: "Dijeda")
+                            : lang.t("On", id: "Aktif"),
+                        statusTint: coordinator.freeMode
+                            ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                            : Color(red: 0.22, green: 0.78, blue: 0.44),
+                        subtitle: lang.t(
+                            "Controlled only by you. Turn off to pause layout shortcuts, snapping, and drag-swap. Fast Launch and Keep Awake keep working.",
+                            id: "Hanya nyala atau mati sesuai pilihanmu. Matikan untuk menjeda pintasan layout dan drag-swap. Fast Launch dan Keep Awake tetap jalan."
+                        ),
+                        isOn: tilingActiveBinding
+                    )
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(lang.t("Default when Floew opens", id: "Default saat Floew dibuka"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+
+                        HStack(spacing: 5) {
+                            layoutStartupChoiceButton(
+                                title: lang.t("Paused (Off)", id: "Mati (Dijeda)"),
+                                icon: "pause.circle.fill",
+                                selected: !settingsStore.general.startWithLayoutsActive,
+                                activeTint: Color(red: 0.96, green: 0.62, blue: 0.16)
+                            ) {
+                                var updated = settingsStore.general
+                                updated.startWithLayoutsActive = false
+                                settingsStore.setGeneral(updated)
+                            }
+
+                            layoutStartupChoiceButton(
+                                title: lang.t("Active (On)", id: "Nyala (Aktif)"),
+                                icon: "rectangle.split.2x2",
+                                selected: settingsStore.general.startWithLayoutsActive,
+                                activeTint: Self.activePillBlue
+                            ) {
+                                var updated = settingsStore.general
+                                updated.startWithLayoutsActive = true
+                                settingsStore.setGeneral(updated)
+                            }
+                        }
+                    }
+                }
 
                 CardDivider()
 
@@ -696,6 +739,42 @@ struct MenuBarContentView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func layoutStartupChoiceButton(
+        title: String,
+        icon: String,
+        selected: Bool,
+        activeTint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5.5)
+            .padding(.horizontal, 6)
+            .foregroundStyle(selected ? .white : .primary.opacity(0.82))
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? activeTint : Color.primary.opacity(0.075))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(
+                        selected ? Color.white.opacity(0.18) : Color.primary.opacity(0.08),
+                        lineWidth: 0.75
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Bottom Bar & Banners
@@ -1239,9 +1318,6 @@ private struct FastLaunchPresetRow: View {
     let preset: Workspace
     let layoutName: String?
     let appCount: Int
-    /// Number of this preset's apps that are currently running. Drives the
-    /// Stop & Save affordance — hidden when nothing is running to stop.
-    let runningCount: Int
     let lang: AppLanguage
     let isSelected: Bool
     let isActiveWorkspace: Bool
@@ -1249,21 +1325,17 @@ private struct FastLaunchPresetRow: View {
     let onSelect: () -> Void
     let onTogglePin: () -> Void
     let onRun: () -> Void
-    let onStopAndSave: () async -> Void
 
     @State private var hoveringCard = false
     @State private var hoveringStar = false
     @State private var hoveringRun = false
-    @State private var hoveringStop = false
-    /// In-flight guard so double-clicks never fire two quit/snapshot passes.
-    @State private var isStopping = false
 
     private static let starGold = Color(red: 1.0, green: 0.80, blue: 0.24)
 
     var body: some View {
         HStack(spacing: 6) {
-            // Tapping the card body selects/inspects this preset's Launch Apps
-            // list below without immediately launching apps or tiling windows.
+            // Tapping the card body selects/inspects this preset's actions and
+            // Launch Apps list below without immediately launching apps.
             Button(action: onSelect) {
                 HStack(spacing: 9) {
                     PresetLogoBadge(iconName: preset.resolvedIconName, isSelected: isSelected)
@@ -1279,7 +1351,7 @@ private struct FastLaunchPresetRow: View {
                                 Circle()
                                     .fill(isSelected ? Color(red: 0.45, green: 0.98, blue: 0.62) : Color.green.opacity(0.9))
                                     .frame(width: 5.5, height: 5.5)
-                                    .help("Active preset")
+                                    .help(lang.t("Active preset", id: "Preset aktif"))
                             }
                         }
 
@@ -1316,69 +1388,31 @@ private struct FastLaunchPresetRow: View {
             .accessibilityLabel(preset.isPinned ? lang.t("Unpin \(preset.name)", id: "Lepas sematan \(preset.name)") : lang.t("Pin \(preset.name) to top", id: "Sematkan \(preset.name) di atas"))
             .onHover { hoveringStar = $0 }
 
-            // Stop & Save — snapshots window positions, then quits the running
-            // apps. Only shown while at least one app is actually running.
-            if runningCount > 0 {
-                Button(action: stopAndSave) {
-                    Group {
-                        if isStopping {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .scaleEffect(0.65)
-                                .tint(stopButtonTint)
-                        } else {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 8.5, weight: .bold))
-                        }
-                    }
-                    .foregroundStyle(stopButtonTint)
-                    .frame(width: 24, height: 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(stopButtonBackground)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(
-                                isSelected ? Color.white.opacity(0.22) : Color.red.opacity(0.20),
-                                lineWidth: 0.75
-                            )
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            // Quick-launch button on unselected rows; the selected preset exposes
+            // full labeled Launch/Restore + Save & Close buttons right below.
+            if !isSelected {
+                Button(action: onRun) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.primary.opacity(0.9))
+                        .frame(width: 24, height: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(runButtonBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(isStopping)
-                .help(lang.t("Save window positions & stop apps", id: "Simpan posisi window & tutup aplikasi"))
-                .accessibilityLabel(lang.t("Save window positions & stop apps", id: "Simpan posisi window & tutup aplikasi"))
-                .onHover { hoveringStop = $0 }
-                .transition(.opacity)
+                .disabled(isRunDisabled)
+                .opacity(isRunDisabled ? 0.35 : 1.0)
+                .help(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
+                .accessibilityLabel(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
+                .onHover { hoveringRun = $0 }
             }
-
-            // Explicit Run button so launching apps/layout is always intentional.
-            Button(action: onRun) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(isSelected ? .white : .primary.opacity(0.9))
-                    .frame(width: 24, height: 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(runButtonBackground)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(
-                                isSelected ? Color.white.opacity(0.22) : Color.primary.opacity(0.08),
-                                lineWidth: 0.75
-                            )
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(isRunDisabled)
-            .opacity(isRunDisabled ? 0.35 : 1.0)
-            .help(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
-            .accessibilityLabel(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
-            .onHover { hoveringRun = $0 }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
@@ -1416,28 +1450,15 @@ private struct FastLaunchPresetRow: View {
             parts.append("\(appCount) \(unit)")
         }
         if hasSavedPositions {
-            parts.append(lang.t("Saved positions", id: "Posisi tersimpan"))
+            parts.append(lang.t("Saved", id: "Tersimpan"))
         } else if let layoutName {
             parts.append(layoutName)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Fast Launch will restore this preset's own snapshots instead of the
-    /// template layout, so say so in the subtitle.
     private var hasSavedPositions: Bool {
         preset.rememberWindowPositions && !preset.savedWindowPositions.isEmpty
-    }
-
-    private func stopAndSave() {
-        guard !isStopping else { return }
-        isStopping = true
-        Task { @MainActor in
-            await onStopAndSave()
-            // Keep the spinner up briefly so the action reads as deliberate.
-            try? await Task.sleep(for: .milliseconds(450))
-            withAnimation(.easeOut(duration: 0.15)) { isStopping = false }
-        }
     }
 
     private var backgroundColor: Color {
@@ -1450,36 +1471,202 @@ private struct FastLaunchPresetRow: View {
     }
 
     private var runButtonBackground: Color {
-        if isSelected {
-            return hoveringRun && !isRunDisabled
-                ? Color.white.opacity(0.36)
-                : Color.white.opacity(0.22)
-        }
-        return hoveringRun && !isRunDisabled
+        hoveringRun && !isRunDisabled
             ? Color.primary.opacity(0.22)
             : Color.primary.opacity(0.11)
     }
+}
 
-    /// Crimson reads as "stop" without shouting; on the selected (blue) card it
-    /// flips to white so the buttons stay a matched pair.
-    private var stopButtonTint: Color {
-        if isStopping {
-            return isSelected ? Color.white.opacity(0.75) : Color.secondary
-        }
-        return isSelected
-            ? Color.white
-            : Color(red: 0.89, green: 0.28, blue: 0.30)
+/// Clear, labeled action buttons for the currently selected Fast Launch preset
+/// so users immediately distinguish Launch/Restore (blue) from Save & Close (red).
+private struct FastLaunchActionBar: View {
+    let preset: Workspace
+    let appCount: Int
+    let runningCount: Int
+    let lang: AppLanguage
+    let onLaunch: () -> Void
+    let onSaveAndClose: () async -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hoveringLaunch = false
+    @State private var hoveringStop = false
+    @State private var isStopping = false
+
+    private var hasSavedPositions: Bool {
+        preset.rememberWindowPositions && !preset.savedWindowPositions.isEmpty
     }
 
-    private var stopButtonBackground: Color {
-        if isSelected {
-            return hoveringStop && !isStopping
-                ? Color.white.opacity(0.32)
-                : Color.white.opacity(0.18)
+    private var allRunning: Bool {
+        appCount > 0 && runningCount >= appCount
+    }
+
+    private var launchIcon: String {
+        (allRunning && hasSavedPositions) ? "arrow.counterclockwise" : "play.fill"
+    }
+
+    private var launchTitle: String {
+        if allRunning && hasSavedPositions {
+            return lang.t("Restore Windows", id: "Pulihkan Posisi")
         }
-        return hoveringStop && !isStopping
-            ? Color.red.opacity(0.18)
-            : Color.red.opacity(0.09)
+        if hasSavedPositions {
+            return lang.t("Launch & Restore", id: "Buka & Pulihkan")
+        }
+        return lang.t("Launch Preset", id: "Jalankan Preset")
+    }
+
+    private var launchTooltip: String {
+        if hasSavedPositions {
+            return lang.t(
+                "Open apps and restore their saved window positions",
+                id: "Buka aplikasi dan pulihkan posisi jendela yang tersimpan"
+            )
+        }
+        return lang.t(
+            "Launch apps and arrange windows for \(preset.name)",
+            id: "Buka aplikasi dan atur jendela untuk \(preset.name)"
+        )
+    }
+
+    private var stopTitle: String {
+        isStopping
+            ? lang.t("Saving…", id: "Menyimpan…")
+            : lang.t("Save & Close", id: "Simpan & Tutup")
+    }
+
+    private var stopForeground: Color {
+        if colorScheme == .dark {
+            return Color(red: 1.0, green: 0.46, blue: 0.43)
+        }
+        return Color(red: 0.78, green: 0.13, blue: 0.15)
+    }
+
+    private var stopBackground: Color {
+        if colorScheme == .dark {
+            return Color(red: 1.0, green: 0.27, blue: 0.23)
+                .opacity(hoveringStop && !isStopping ? 0.28 : 0.16)
+        }
+        return Color(red: 0.88, green: 0.18, blue: 0.18)
+            .opacity(hoveringStop && !isStopping ? 0.18 : 0.10)
+    }
+
+    private var stopBorder: Color {
+        if colorScheme == .dark {
+            return Color(red: 1.0, green: 0.36, blue: 0.32).opacity(0.38)
+        }
+        return Color(red: 0.88, green: 0.18, blue: 0.18).opacity(0.28)
+    }
+
+    private var statusHint: String? {
+        if hasSavedPositions {
+            let count = preset.savedWindowPositions.count
+            return lang.t(
+                "\(count) \(count == 1 ? "window" : "windows") saved · Restores automatically",
+                id: "\(count) posisi jendela tersimpan · Otomatis pulih"
+            )
+        }
+        if runningCount > 0 {
+            return lang.t(
+                "Click Save & Close to remember each window's position",
+                id: "Klik Simpan & Tutup agar posisi tiap jendela diingat"
+            )
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+                Button(action: onLaunch) {
+                    HStack(spacing: 5) {
+                        Image(systemName: launchIcon)
+                            .font(.system(size: 10, weight: .bold))
+                        Text(launchTitle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(
+                                MenuBarContentView.activePillBlue
+                                    .opacity(hoveringLaunch ? 0.88 : 1.0)
+                            )
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help(launchTooltip)
+                .accessibilityLabel(launchTitle)
+                .onHover { hoveringLaunch = $0 }
+
+                if runningCount > 0 {
+                    Button(action: triggerSaveAndClose) {
+                        HStack(spacing: 5) {
+                            if isStopping {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.65)
+                                    .tint(stopForeground)
+                            } else {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            Text(stopTitle)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .foregroundStyle(stopForeground)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(stopBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(stopBorder, lineWidth: 0.8)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isStopping)
+                    .help(lang.t(
+                        "Save current window positions, then close running apps in \(preset.name)",
+                        id: "Simpan posisi jendela sekarang, lalu tutup aplikasi yang berjalan di \(preset.name)"
+                    ))
+                    .accessibilityLabel(stopTitle)
+                    .onHover { hoveringStop = $0 }
+                }
+            }
+
+            if let hint = statusHint {
+                HStack(spacing: 4) {
+                    Image(systemName: hasSavedPositions ? "bookmark.fill" : "info.circle")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(hasSavedPositions ? MenuBarContentView.activePillBlue : .secondary)
+                    Text(hint)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.9)
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+    }
+
+    private func triggerSaveAndClose() {
+        guard !isStopping else { return }
+        isStopping = true
+        Task { @MainActor in
+            await onSaveAndClose()
+            try? await Task.sleep(for: .milliseconds(450))
+            withAnimation(.easeOut(duration: 0.15)) { isStopping = false }
+        }
     }
 }
 

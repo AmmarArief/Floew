@@ -12,6 +12,7 @@ final class GeneralConfigTests: XCTestCase {
         XCTAssertEqual(cfg.keepAwakeShortcut.displayString, "⌃⌥⌘K")
         XCTAssertFalse(cfg.popoverShortcutEnabled)
         XCTAssertEqual(cfg.popoverShortcut.displayString, "⌃⌥⌘F")
+        XCTAssertFalse(cfg.startWithLayoutsActive)
 
         XCTAssertEqual(AppAppearance.system.displayName(in: .english), "System")
         XCTAssertEqual(AppAppearance.system.displayName(in: .indonesian), "Sistem")
@@ -29,11 +30,29 @@ final class GeneralConfigTests: XCTestCase {
             keepAwakeShortcutEnabled: true,
             keepAwakeShortcut: HotkeyBinding(keyCode: UInt32(kVK_ANSI_A), modifiers: [.command, .shift]),
             popoverShortcutEnabled: true,
-            popoverShortcut: HotkeyBinding(keyCode: UInt32(kVK_ANSI_P), modifiers: [.control, .command])
+            popoverShortcut: HotkeyBinding(keyCode: UInt32(kVK_ANSI_P), modifiers: [.control, .command]),
+            startWithLayoutsActive: true
         )
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(GeneralConfig.self, from: data)
         XCTAssertEqual(decoded, original)
+        XCTAssertTrue(decoded.startWithLayoutsActive)
+    }
+
+    func testLegacyGeneralConfigWithoutStartWithLayoutsActiveDefaultsToFalse() throws {
+        let encoded = try JSONEncoder().encode(GeneralConfig(
+            appearance: .dark,
+            translucentWindows: true,
+            translucentPopover: false
+        ))
+        var obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        obj.removeValue(forKey: "startWithLayoutsActive")
+        let legacyData = try JSONSerialization.data(withJSONObject: obj)
+
+        let decoded = try JSONDecoder().decode(GeneralConfig.self, from: legacyData)
+        XCTAssertEqual(decoded.appearance, .dark)
+        XCTAssertFalse(decoded.translucentPopover)
+        XCTAssertFalse(decoded.startWithLayoutsActive)
     }
 
     func testSettingsStorePersistsGeneralAndMigratesOlderV5WithoutGeneral() throws {

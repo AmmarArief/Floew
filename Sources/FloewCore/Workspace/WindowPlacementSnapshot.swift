@@ -39,6 +39,24 @@ public struct WindowPlacementSnapshot: Codable, Equatable, Hashable, Sendable {
         self.capturedAt = capturedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case bundleID, windowIndex, displayName, x, y, width, height, capturedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            bundleID: try container.decode(String.self, forKey: .bundleID),
+            windowIndex: try container.decodeIfPresent(Int.self, forKey: .windowIndex) ?? 0,
+            displayName: try container.decodeIfPresent(String.self, forKey: .displayName),
+            x: try container.decode(Double.self, forKey: .x),
+            y: try container.decode(Double.self, forKey: .y),
+            width: try container.decode(Double.self, forKey: .width),
+            height: try container.decode(Double.self, forKey: .height),
+            capturedAt: try container.decodeIfPresent(Date.self, forKey: .capturedAt) ?? Date()
+        )
+    }
+
     /// Creates a normalized snapshot from a concrete NS-coordinate window frame
     /// and its containing screen's visible tiling frame.
     public static func normalized(

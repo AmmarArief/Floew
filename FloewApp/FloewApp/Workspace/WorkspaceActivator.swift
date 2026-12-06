@@ -36,6 +36,7 @@ final class WorkspaceActivator {
     private let windowPositionRecorder: WindowPositionRecorder?
     private let windowAnimator: WindowAnimator?
     private let animationConfig: () -> AnimationConfig
+    private let isLayoutPaused: () -> Bool
 
     private let diagnostics: DiagnosticSink
 
@@ -51,6 +52,7 @@ final class WorkspaceActivator {
         windowPositionRecorder: WindowPositionRecorder? = nil,
         windowAnimator: WindowAnimator? = nil,
         animationConfig: @escaping () -> AnimationConfig = { .default },
+        isLayoutPaused: @escaping () -> Bool = { false },
         diagnostics: DiagnosticSink = .noop
     ) {
         self.appLauncher = appLauncher
@@ -64,6 +66,7 @@ final class WorkspaceActivator {
         self.windowPositionRecorder = windowPositionRecorder
         self.windowAnimator = windowAnimator
         self.animationConfig = animationConfig
+        self.isLayoutPaused = isLayoutPaused
         self.diagnostics = diagnostics
     }
 
@@ -76,9 +79,8 @@ final class WorkspaceActivator {
 
         // Transient windows appear while apps launch and restore; never let
         // those overwrite the snapshots we are about to restore.
-        let wasPaused = windowPositionRecorder?.isPaused ?? false
-        windowPositionRecorder?.isPaused = true
-        defer { windowPositionRecorder?.isPaused = wasPaused }
+        windowPositionRecorder?.beginPause()
+        defer { windowPositionRecorder?.endPause() }
 
         appPolicyEnforcer?.beginActivation(workspaceID: workspaceID)
         defer { appPolicyEnforcer?.finishActivation() }
@@ -145,7 +147,7 @@ final class WorkspaceActivator {
         // 4. Restore saved window positions first. The configured layout is a
         // fallback only when the preset has no snapshots or nothing matched.
         let applyStart = Date()
-        let restoredAny: Bool
+        var restoredAny = false
         if workspace.rememberWindowPositions,
            !workspace.savedWindowPositions.isEmpty,
            let recorder = windowPositionRecorder,
@@ -156,18 +158,36 @@ final class WorkspaceActivator {
                 animationConfig: animationConfig(),
                 animator: animator
             ).isEmpty
-        } else {
-            restoredAny = false
+            // Cold-launching Electron/browser apps can register their first
+            // AX window slightly after the initial 1.5s settle window. Retry
+            // once before falling back to the preset's configured layout.
+            if !restoredAny, !launchIDs.isEmpty {
+                try? await Task.sleep(for: .milliseconds(1500))
+                restoredAny = !recorder.restoreWindows(
+                    snapshots: workspace.savedWindowPositions,
+                    bundleIDs: launchIDs,
+                    animationConfig: animationConfig(),
+                    animator: animator
+                ).isEmpty
+            }
         }
         let layoutApplied: Bool
+        let layoutStatus: WorkspaceStepPayload.Status
         if restoredAny {
             layoutApplied = true
+            layoutStatus = .ok
+        } else if isLayoutPaused() {
+            // Window layouts are paused by the user: still activate the preset's
+            // apps/Focus cleanly without forcing a tiling layout or error banner.
+            layoutApplied = true
+            layoutStatus = .skipped
         } else {
             layoutApplied = await applyConfiguredLayout(for: workspace)
+            layoutStatus = layoutApplied ? .ok : .failure
         }
         diagnostics.log(.workspaceStep(.init(
             workspaceID: workspaceID, step: .applyLayout,
-            status: layoutApplied ? .ok : .failure,
+            status: layoutStatus,
             durationMs: Int(Date().timeIntervalSince(applyStart) * 1000)
         )))
 

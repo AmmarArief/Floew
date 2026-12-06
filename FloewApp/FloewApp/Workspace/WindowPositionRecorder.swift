@@ -24,10 +24,19 @@ final class WindowPositionRecorder {
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "window-memory")
     private var deactivationCancellable: AnyCancellable?
 
-    /// Suppresses automatic snapshots while a Workspace activation is launching
-    /// or restoring apps, so transient half-opened windows never overwrite the
-    /// user's saved frames. Explicit captures ignore this flag.
-    var isPaused: Bool = false
+    /// Ref-counted pause depth suppressing automatic snapshots while a Workspace
+    /// activation or Stop & Save is in flight, so transient half-opened windows
+    /// never overwrite saved frames even when operations overlap.
+    private var pauseDepth: Int = 0
+    var isPaused: Bool { pauseDepth > 0 }
+
+    func beginPause() {
+        pauseDepth += 1
+    }
+
+    func endPause() {
+        pauseDepth = max(0, pauseDepth - 1)
+    }
 
     init(workspaceStore: WorkspaceStore, settingsStore: SettingsStore) {
         self.workspaceStore = workspaceStore
@@ -58,6 +67,7 @@ final class WindowPositionRecorder {
     func stop() {
         deactivationCancellable?.cancel()
         deactivationCancellable = nil
+        pauseDepth = 0
     }
 
     // MARK: - Capture
@@ -183,9 +193,7 @@ final class WindowPositionRecorder {
             }
         }
 
-        var windows: [any WindowRef] = []
-        var placements: [Placement] = []
-        var restoredBundleIDs: Set<String> = []
+        var matched: [(bundleID: String, window: any WindowRef, placement: Placement)] = []
 
         for snapshot in candidates {
             guard let appWindows = windowsByBundle[snapshot.bundleID],
@@ -196,35 +204,54 @@ final class WindowPositionRecorder {
                 targetScreen,
                 reserveDockOnAllDisplays: settingsStore.dockReserveAllDisplays
             )
-            windows.append(window)
-            placements.append(Placement(
-                windowID: window.id,
-                targetFrame: snapshot.resolvedFrame(in: visibleFrame)
+            matched.append((
+                bundleID: snapshot.bundleID,
+                window: window,
+                placement: Placement(
+                    windowID: window.id,
+                    targetFrame: snapshot.resolvedFrame(in: visibleFrame)
+                )
             ))
-            restoredBundleIDs.insert(snapshot.bundleID)
         }
 
-        guard !placements.isEmpty else { return [] }
+        guard !matched.isEmpty else { return [] }
 
         if animationConfig.enabled {
-            animator.animate(windows: windows, placements: placements, config: animationConfig)
+            animator.animate(
+                windows: matched.map(\.window),
+                placements: matched.map(\.placement),
+                config: animationConfig
+            )
+            return Set(matched.map(\.bundleID))
         } else {
-            for (window, placement) in zip(windows, placements) {
-                try? window.setFrame(placement.targetFrame)
+            var restoredBundleIDs: Set<String> = []
+            for entry in matched {
+                do {
+                    try entry.window.setFrame(entry.placement.targetFrame)
+                    restoredBundleIDs.insert(entry.bundleID)
+                } catch {
+                    log.warning("restoreWindows: setFrame failed for \(entry.bundleID, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
             }
+            return restoredBundleIDs
         }
-        return restoredBundleIDs
     }
 
     private func screen(named displayName: String?) -> NSScreen {
-        if let displayName,
-           let match = NSScreen.screens.first(where: { $0.localizedName == displayName }) {
-            return match
+        if let displayName {
+            if let match = NSScreen.screens.first(where: { $0.localizedName == displayName }) {
+                return match
+            }
+            log.info("restoreWindows: display '\(displayName, privacy: .public)' not connected, falling back to active screen")
         }
         return ScreenResolver.activeScreen()
     }
 
     // MARK: - Change detection
+
+    /// Normalized tolerance (~2-4 pt on typical displays) so sub-pixel AX frame
+    /// jitter does not trigger spurious disk writes on app switches.
+    private static let geometryTolerance: Double = 0.002
 
     private static func hasSameGeometry(
         _ lhs: [WindowPlacementSnapshot],
@@ -235,10 +262,10 @@ final class WindowPositionRecorder {
             old.bundleID == new.bundleID
                 && old.windowIndex == new.windowIndex
                 && old.displayName == new.displayName
-                && old.x == new.x
-                && old.y == new.y
-                && old.width == new.width
-                && old.height == new.height
+                && abs(old.x - new.x) < geometryTolerance
+                && abs(old.y - new.y) < geometryTolerance
+                && abs(old.width - new.width) < geometryTolerance
+                && abs(old.height - new.height) < geometryTolerance
         }
     }
 }

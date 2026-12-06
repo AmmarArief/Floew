@@ -80,14 +80,15 @@ struct WorkspaceEditorView: View {
 
                         SettingsDivider()
 
-                        LayoutPickerView(
-                            selectedID: $draft.layoutID,
-                            layoutStore: layoutStore
-                        )
-
-                        SettingsDivider()
-
                         HotkeyField(chord: $draft.hotkey, lang: lang)
+
+                        Text(lang.t(
+                            "Press once to launch & restore windows; press again while active to save positions & close apps.",
+                            id: "Tekan sekali untuk buka & pulihkan jendela; tekan lagi saat aktif untuk simpan posisi & tutup aplikasi."
+                        ))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                         if let err = saveError {
                             HStack(spacing: 6) {
@@ -98,32 +99,6 @@ struct WorkspaceEditorView: View {
                             }
                             .foregroundStyle(.red)
                         }
-                    }
-                }
-            }
-
-            // MARK: Displays
-            VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading(lang.t("Displays", id: "Layar"))
-
-                SettingsCard {
-                    DisplayLayoutsEditor(
-                        displayLayouts: $draft.displayLayouts,
-                        fallbackLayoutID: draft.layoutID,
-                        layoutStore: layoutStore
-                    )
-                }
-            }
-
-            // MARK: Apps
-            VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading(lang.t("Apps", id: "Aplikasi"))
-
-                SettingsCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        AppPickerView(bundleIDs: $draft.appsToLaunch, label: "workspace.editor.apps_to_launch")
-                        SettingsDivider()
-                        AppPickerView(bundleIDs: $draft.appsToQuit, label: "workspace.editor.apps_to_quit")
                     }
                 }
             }
@@ -174,6 +149,51 @@ struct WorkspaceEditorView: View {
                             .foregroundStyle(.tertiary)
                             .fixedSize(horizontal: false, vertical: true)
                         }
+                    }
+                }
+            }
+
+            // MARK: Layout & Displays
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Layout & Displays", id: "Tata Letak & Layar"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        LayoutPickerView(
+                            selectedID: $draft.layoutID,
+                            layoutStore: layoutStore
+                        )
+
+                        if draft.rememberWindowPositions {
+                            Text(lang.t(
+                                "Used as fallback when no saved window positions exist for this preset.",
+                                id: "Dipakai sebagai cadangan saat belum ada posisi jendela tersimpan untuk preset ini."
+                            ))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        SettingsDivider()
+
+                        DisplayLayoutsEditor(
+                            displayLayouts: $draft.displayLayouts,
+                            fallbackLayoutID: draft.layoutID,
+                            layoutStore: layoutStore
+                        )
+                    }
+                }
+            }
+
+            // MARK: Apps
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Apps", id: "Aplikasi"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        AppPickerView(bundleIDs: $draft.appsToLaunch, label: "workspace.editor.apps_to_launch")
+                        SettingsDivider()
+                        AppPickerView(bundleIDs: $draft.appsToQuit, label: "workspace.editor.apps_to_quit")
                     }
                 }
             }
@@ -435,10 +455,21 @@ struct WorkspaceEditorView: View {
         if draft == savedBaseline {
             savedBaseline = external
             draft = external
-        } else if external.isPinned != savedBaseline.isPinned {
-            // Preserve active text typing while mirroring menu-bar pin toggles.
-            savedBaseline.isPinned = external.isPinned
-            draft.isPinned = external.isPinned
+        } else {
+            // Preserve active text typing while mirroring out-of-band updates
+            // (menu-bar pin toggles, auto-captured window snapshots, Capture/Clear).
+            if external.isPinned != savedBaseline.isPinned {
+                savedBaseline.isPinned = external.isPinned
+                draft.isPinned = external.isPinned
+            }
+            if external.savedWindowPositions != savedBaseline.savedWindowPositions {
+                savedBaseline.savedWindowPositions = external.savedWindowPositions
+                draft.savedWindowPositions = external.savedWindowPositions
+            }
+            if external.rememberWindowPositions != savedBaseline.rememberWindowPositions {
+                savedBaseline.rememberWindowPositions = external.rememberWindowPositions
+                draft.rememberWindowPositions = external.rememberWindowPositions
+            }
         }
     }
 

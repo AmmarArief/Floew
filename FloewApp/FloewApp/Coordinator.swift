@@ -34,7 +34,9 @@ final class Coordinator: ObservableObject {
     /// Free Mode / Layouts Paused toggle. When `true`, window layout actions pause:
     /// layout hotkeys / menu clicks no-op and drag-swap / seam-resize observers
     /// short-circuit. Fast Launch presets and Keep Awake remain fully active.
-    @Published var freeMode: Bool = false
+    /// Initialized from `settingsStore.general.startWithLayoutsActive` and never
+    /// flipped automatically — only explicit user actions change it.
+    @Published var freeMode: Bool = true
 
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "coordinator")
     private let hotkeyManager = HotkeyManager()
@@ -94,6 +96,8 @@ final class Coordinator: ObservableObject {
     /// Stop & Save / Capture now paths that persist window positions.
     private var windowPositionRecorder: WindowPositionRecorder?
     private var appLauncher: AppLauncher?
+    /// Re-entrancy guard preventing overlapping Save & Close passes for the same preset.
+    private var workspaceStopInFlight: Set<UUID> = []
 
     private let diagnostics: DiagnosticSink
 
@@ -113,6 +117,7 @@ final class Coordinator: ObservableObject {
         self.layoutStore = layoutStore
         self.workspaceStore = workspaceStore
         self.settingsStore = settingsStore
+        self.freeMode = !settingsStore.general.startWithLayoutsActive
         self.onPermissionChange = onPermissionChange
         self.diagnostics = diagnostics
         self.starPrompt = starPrompt
@@ -185,28 +190,64 @@ final class Coordinator: ObservableObject {
     /// same animator keeps AX writes serialized with layout animations.
     var windowAnimator: WindowAnimator { animator }
 
+    /// Smart hotkey toggle for a Fast Launch preset:
+    /// - When the preset is already active and at least one of its apps is running,
+    ///   pressing its hotkey again snapshots window positions and closes those apps.
+    /// - Otherwise, launches/restores the preset normally.
+    /// Drops presses while an activation or Save & Close pass is already in flight.
+    @MainActor
+    func toggleWorkspaceFromHotkey(id: UUID) async {
+        guard let store = workspaceStore,
+              let workspace = store.workspaces.first(where: { $0.id == id }) else { return }
+        if triggerSupervisor?.isActivationInFlight == true || workspaceStopInFlight.contains(id) {
+            log.info("toggleWorkspaceFromHotkey: operation in flight, ignoring \(id.uuidString, privacy: .public)")
+            return
+        }
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let shouldSaveAndClose = store.activeWorkspaceID == id
+            && !bundleIDs.isEmpty
+            && hasRunningApp(in: bundleIDs)
+        if shouldSaveAndClose {
+            await stopAndSaveWorkspace(id: id)
+        } else {
+            await applyWorkspace(id: id)
+        }
+    }
+
+    private func hasRunningApp(in bundleIDs: [String]) -> Bool {
+        let wanted = Set(bundleIDs)
+        return NSWorkspace.shared.runningApplications.contains { app in
+            guard let id = app.bundleIdentifier else { return false }
+            return wanted.contains(id) && !app.isTerminated
+        }
+    }
+
     /// Snapshots all open windows for `id`'s apps, persists them (enabling
     /// `rememberWindowPositions`), and gently quits those apps.
     func stopAndSaveWorkspace(id: UUID) async {
+        guard !workspaceStopInFlight.contains(id) else { return }
         guard let store = workspaceStore,
               var workspace = store.workspaces.first(where: { $0.id == id }) else { return }
+        workspaceStopInFlight.insert(id)
+        defer { workspaceStopInFlight.remove(id) }
 
         let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
         let recorder = windowPositionRecorder
-        let wasPaused = recorder?.isPaused ?? false
-        recorder?.isPaused = true
-        defer { recorder?.isPaused = wasPaused }
+        recorder?.beginPause()
+        defer { recorder?.endPause() }
 
         let captured = recorder?.captureWindows(for: bundleIDs) ?? []
-        workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
-            existing: workspace.savedWindowPositions,
-            updating: captured
-        )
-        workspace.rememberWindowPositions = true
-        do {
-            try store.update(workspace)
-        } catch {
-            log.error("stopAndSaveWorkspace: update failed \(String(describing: error), privacy: .public)")
+        if !captured.isEmpty {
+            workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
+                existing: workspace.savedWindowPositions,
+                updating: captured
+            )
+            workspace.rememberWindowPositions = true
+            do {
+                try store.update(workspace)
+            } catch {
+                log.error("stopAndSaveWorkspace: update failed \(String(describing: error), privacy: .public)")
+            }
         }
 
         let report = await appLauncher?.quit(bundleIDs: bundleIDs)
@@ -216,6 +257,26 @@ final class Coordinator: ObservableObject {
                 title: String(localized: "workspace.quit.partial.title"),
                 body: String(format: String(localized: "workspace.quit.partial.body"), names)
             )
+        } else {
+            let lang = settingsStore.language
+            let savedCount = captured.count
+            let title = lang.t(
+                "Saved & closed \(workspace.name)",
+                id: "\(workspace.name) disimpan & ditutup"
+            )
+            let body: String
+            if savedCount > 0 {
+                body = lang.t(
+                    "Saved \(savedCount) \(savedCount == 1 ? "window position" : "window positions") and closed apps.",
+                    id: "\(savedCount) posisi jendela disimpan dan aplikasi ditutup."
+                )
+            } else {
+                body = lang.t(
+                    "Closed running apps for \(workspace.name).",
+                    id: "Aplikasi berjalan untuk \(workspace.name) ditutup."
+                )
+            }
+            notification?.notify(title: title, body: body)
         }
         if store.activeWorkspaceID == id {
             try? store.setActive(nil)
@@ -561,7 +622,7 @@ final class Coordinator: ObservableObject {
                     keyCode: binding.keyCode,
                     modifiers: binding.carbonModifiers,
                     handler: { [weak self] in
-                        Task { @MainActor in await self?.applyWorkspace(id: captured) }
+                        Task { @MainActor in await self?.toggleWorkspaceFromHotkey(id: captured) }
                     }
                 )
             }
