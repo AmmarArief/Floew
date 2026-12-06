@@ -77,7 +77,3 @@ private func fourCharCode(_ s: String) -> UInt32 {
     }
     return result
 }
-
-public enum HotkeyModifiers {
-    public static let cmdShift: UInt32 = UInt32(cmdKey | shiftKey)
-}

@@ -67,12 +67,17 @@ public enum AXWindowEnumerator {
             var sizeRef: CFTypeRef?
             AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posRef)
             AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef)
-            guard let pos = posRef, let size = sizeRef else { continue }
+            guard let pos = posRef, let size = sizeRef,
+                  CFGetTypeID(pos) == AXValueGetTypeID(),
+                  CFGetTypeID(size) == AXValueGetTypeID()
+            else { continue }
+            let posValue = pos as! AXValue
+            let sizeValue = size as! AXValue
 
             var point = CGPoint.zero
             var sz = CGSize.zero
-            AXValueGetValue(pos as! AXValue, .cgPoint, &point)
-            AXValueGetValue(size as! AXValue, .cgSize, &sz)
+            AXValueGetValue(posValue, .cgPoint, &point)
+            AXValueGetValue(sizeValue, .cgSize, &sz)
             let axFrame = CGRect(origin: point, size: sz)
 
             if rectsApproxEqual(axFrame, bounds, tolerance: 2) {
@@ -106,8 +111,9 @@ public enum AXWindowEnumerator {
         guard AXUIElementCopyAttributeValue(window, attribute as CFString, &ref) == .success,
               let ref, CFGetTypeID(ref) == AXUIElementGetTypeID()
         else { return false }
+        let button = ref as! AXUIElement
         var enabled: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(ref as! AXUIElement, kAXEnabledAttribute as CFString, &enabled) == .success
+        guard AXUIElementCopyAttributeValue(button, kAXEnabledAttribute as CFString, &enabled) == .success
         else { return false }
         return (enabled as? Bool) ?? false
     }

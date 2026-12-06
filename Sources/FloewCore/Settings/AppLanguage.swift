@@ -11,13 +11,6 @@ public enum AppLanguage: String, Codable, CaseIterable, Hashable, Identifiable, 
 
     public var id: String { rawValue }
 
-    public var shortCode: String {
-        switch self {
-        case .english:    return "EN"
-        case .indonesian: return "ID"
-        }
-    }
-
     public var displayName: String {
         switch self {
         case .english:    return "English"

@@ -34,7 +34,7 @@ final class DiagnosticExporter {
         workspaceStore: WorkspaceStore,
         settingsStore: SettingsStore,
         controller: DiagnosticController,
-        processRunner: ProcessRunner = RealProcessRunner()
+        processRunner: ProcessRunner
     ) {
         self.layoutStore = layoutStore
         self.workspaceStore = workspaceStore

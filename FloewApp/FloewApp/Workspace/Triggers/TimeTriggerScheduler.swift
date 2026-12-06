@@ -23,7 +23,8 @@ final class TimeTriggerScheduler {
     func start() {
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick(now: Date()) }
+            guard let self else { return }
+            Task { @MainActor in self.tick(now: Date()) }
         }
     }
 

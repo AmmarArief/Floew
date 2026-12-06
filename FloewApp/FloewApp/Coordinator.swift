@@ -396,7 +396,8 @@ final class Coordinator: ObservableObject {
     private func schedulePermissionPoll() {
         permissionPoll?.invalidate()
         permissionPoll = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshPermission() }
+            guard let self else { return }
+            Task { @MainActor in self.refreshPermission() }
         }
     }
 

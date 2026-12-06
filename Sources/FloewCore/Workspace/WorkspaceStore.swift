@@ -116,8 +116,13 @@ public final class WorkspaceStore {
     public func applyFutureSeeds(_ futureSeeds: [Workspace]) throws {
         var changed = false
         for seed in futureSeeds where !knownSeedUUIDs.contains(seed.id) {
-            workspaces.append(seed)
             knownSeedUUIDs.insert(seed.id)
+            // A backup import can install a seed's workspace without its id
+            // landing in `knownSeedUUIDs`. Record the id but do not append a
+            // second workspace with the same id.
+            if !workspaces.contains(where: { $0.id == seed.id }) {
+                workspaces.append(seed)
+            }
             changed = true
         }
         if changed {
