@@ -49,6 +49,11 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
     /// `layoutID` to the screen under the mouse. Screens not listed here fall
     /// back to `layoutID`.
     public var displayLayouts: [DisplayLayoutAssignment]
+    /// When `true`, Fast Launch records window positions/sizes/displays for
+    /// this preset's apps and restores them instead of forcing the preset layout.
+    public var rememberWindowPositions: Bool
+    /// Last captured normalized window positions per app bundle ID.
+    public var savedWindowPositions: [WindowPlacementSnapshot]
     public var isPinned: Bool
     public var isPresetSeed: Bool
     public var isModified: Bool
@@ -67,6 +72,8 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         hotkey: HotkeyBinding? = nil,
         triggers: [WorkspaceTrigger] = [],
         displayLayouts: [DisplayLayoutAssignment] = [],
+        rememberWindowPositions: Bool = false,
+        savedWindowPositions: [WindowPlacementSnapshot] = [],
         isPinned: Bool = false,
         isPresetSeed: Bool = false,
         isModified: Bool = false
@@ -84,6 +91,8 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         self.hotkey = hotkey
         self.triggers = triggers
         self.displayLayouts = displayLayouts
+        self.rememberWindowPositions = rememberWindowPositions
+        self.savedWindowPositions = savedWindowPositions
         self.isPinned = isPinned
         self.isPresetSeed = isPresetSeed
         self.isModified = isModified
@@ -120,6 +129,8 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
             enforcementMode != previous.enforcementMode ||
             hotkey != previous.hotkey ||
             displayLayouts != previous.displayLayouts ||
+            rememberWindowPositions != previous.rememberWindowPositions ||
+            savedWindowPositions != previous.savedWindowPositions ||
             isPinned != previous.isPinned ||
             !Self.triggersDifferOnlyInText(triggers, previous.triggers)
 
@@ -195,6 +206,8 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         case hotkey
         case triggers
         case displayLayouts
+        case rememberWindowPositions
+        case savedWindowPositions
         case isPinned
         case isPresetSeed
         case isModified
@@ -221,6 +234,11 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
             [DisplayLayoutAssignment].self,
             forKey: .displayLayouts
         ) ?? []
+        self.rememberWindowPositions = try c.decodeIfPresent(Bool.self, forKey: .rememberWindowPositions) ?? false
+        self.savedWindowPositions = try c.decodeIfPresent(
+            [WindowPlacementSnapshot].self,
+            forKey: .savedWindowPositions
+        ) ?? []
         self.isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         self.isPresetSeed = try c.decodeIfPresent(Bool.self, forKey: .isPresetSeed) ?? false
         self.isModified = try c.decodeIfPresent(Bool.self, forKey: .isModified) ?? false
@@ -241,6 +259,8 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(hotkey, forKey: .hotkey)
         try c.encode(triggers, forKey: .triggers)
         try c.encode(displayLayouts, forKey: .displayLayouts)
+        try c.encode(rememberWindowPositions, forKey: .rememberWindowPositions)
+        try c.encode(savedWindowPositions, forKey: .savedWindowPositions)
         try c.encode(isPinned, forKey: .isPinned)
         try c.encode(isPresetSeed, forKey: .isPresetSeed)
         try c.encode(isModified, forKey: .isModified)

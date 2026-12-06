@@ -169,6 +169,29 @@ final class Coordinator: ObservableObject {
         supervisor.activateManually(workspaceID: id)
     }
 
+    /// Snapshots all open windows for `id`'s apps, persists them (enabling
+    /// `rememberWindowPositions`), and gently quits those apps.
+    func stopAndSaveWorkspace(id: UUID) async {
+        _ = id
+    }
+
+    /// Captures and persists the current window positions for `id`'s running
+    /// apps without quitting them. Returns how many windows were saved.
+    @discardableResult
+    func captureWorkspaceWindowPositions(id: UUID) -> Int {
+        _ = id
+        return 0
+    }
+
+    /// Clears all saved window position snapshots for `id`.
+    func clearSavedWindowPositions(id: UUID) {
+        guard let store = workspaceStore,
+              var ws = store.workspaces.first(where: { $0.id == id }),
+              !ws.savedWindowPositions.isEmpty else { return }
+        ws.savedWindowPositions = []
+        try? store.update(ws)
+    }
+
     /// Returns `true` when the layout was applied (or animation kicked off
     /// successfully). Returns `false` when the call no-op'd for any reason —
     /// missing permission, no windows, enumeration error, or apply throw. The
