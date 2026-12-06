@@ -33,9 +33,12 @@ final class UpdateChecker: ObservableObject {
 
     private static let skipWhatsNewKey = "com.ammar.Floew.UpdateChecker.skipWhatsNewBeforeUpdate"
     private static let lastCheckKey = "com.ammar.Floew.UpdateChecker.lastCheckedAt"
-    private static let etagKey = "com.ammar.Floew.UpdateChecker.releasesETag"
-    private static let etagBundleVersionKey = "com.ammar.Floew.UpdateChecker.releasesETagBundleVersion"
     private static let notifiedVersionKey = "com.ammar.Floew.UpdateChecker.lastNotifiedVersion"
+
+    /// Kept strictly in memory alongside `availableVersion` so a fresh launch
+    /// after Quit + Reopen always fetches `200 OK` and restores the update banner,
+    /// while in-session hourly/15-min polls still benefit from `304 Not Modified`.
+    private var lastETag: String?
 
     /// Full release listing (not `releases/latest`) so hotfix tags cut from an
     /// older commit still rank by semantic version rather than commit date.
@@ -152,13 +155,11 @@ final class UpdateChecker: ObservableObject {
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("Floew/\(bundleVersion.isEmpty ? "1.0" : bundleVersion)", forHTTPHeaderField: "User-Agent")
 
-            // Use GitHub ETag on automatic checks so unchanged polls return 304 Not Modified
-            // (0 GitHub rate-limit cost and minimal network traffic).
-            if !manual,
-               defaults.string(forKey: Self.etagBundleVersionKey) == bundleVersion,
-               let savedETag = defaults.string(forKey: Self.etagKey),
-               !savedETag.isEmpty {
-                request.setValue(savedETag, forHTTPHeaderField: "If-None-Match")
+            // Use in-memory GitHub ETag on automatic in-session checks so unchanged
+            // polls return 304 Not Modified (0 GitHub rate-limit cost). On a fresh
+            // launch `lastETag` is nil, ensuring `availableVersion` always populates.
+            if let etag = UpdatePolicy.etagHeader(inMemoryETag: lastETag, manual: manual) {
+                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
             }
 
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -168,15 +169,13 @@ final class UpdateChecker: ObservableObject {
             lastCheckedAt = now
 
             if http.statusCode == 304 {
-                // Release list unchanged since the last 200 OK for this bundle version.
                 return
             }
 
             guard http.statusCode == 200 else { return }
 
             if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
-                defaults.set(etag, forKey: Self.etagKey)
-                defaults.set(bundleVersion, forKey: Self.etagBundleVersionKey)
+                lastETag = etag
             }
 
             let releases = try JSONDecoder().decode([Release].self, from: data)

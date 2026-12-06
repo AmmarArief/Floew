@@ -84,6 +84,17 @@ public enum UpdatePolicy {
         return false
     }
 
+    /// Only send `If-None-Match` on automatic in-session checks when an in-memory
+    /// ETag is already paired with the current session's parsed release state.
+    /// Never send a persisted ETag on a fresh app launch where `availableVersion`
+    /// starts `nil`, otherwise a `304 Not Modified` would leave the update banner hidden.
+    public static func etagHeader(inMemoryETag: String?, manual: Bool) -> String? {
+        guard !manual, let etag = inMemoryETag?.trimmingCharacters(in: .whitespacesAndNewlines), !etag.isEmpty else {
+            return nil
+        }
+        return etag
+    }
+
     /// Only fire a macOS user notification on automatic checks, at most once per version.
     public static func shouldPostNotification(
         forVersion version: String?,

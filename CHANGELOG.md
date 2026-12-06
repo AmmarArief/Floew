@@ -2,6 +2,11 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.3] - 2026-12-06
+
+### Fixed
+- Kept the GitHub Releases `ETag` strictly in memory instead of persisting it in `UserDefaults`, fixing a bug where quitting and relaunching an older version received `304 Not Modified` and left the red update indicator and popover banner hidden until clicking *Check now*.
+
 ## [1.1.2] - 2026-12-06
 
 ### Changed

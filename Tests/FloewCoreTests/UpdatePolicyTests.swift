@@ -66,6 +66,17 @@ final class UpdatePolicyTests: XCTestCase {
         ))
     }
 
+    func testETagHeaderOnlyUsedForInSessionAutomaticChecks() {
+        // Fresh app launch has no in-memory ETag -> must not send If-None-Match
+        // so GitHub returns 200 OK and restores the update banner after Quit + Reopen.
+        XCTAssertNil(UpdatePolicy.etagHeader(inMemoryETag: nil, manual: false))
+        XCTAssertNil(UpdatePolicy.etagHeader(inMemoryETag: "", manual: false))
+        // In-session automatic check reuses ETag for 304 Not Modified (0 quota cost).
+        XCTAssertEqual(UpdatePolicy.etagHeader(inMemoryETag: "W/\"abc123\"", manual: false), "W/\"abc123\"")
+        // Manual "Check now" always bypasses ETag.
+        XCTAssertNil(UpdatePolicy.etagHeader(inMemoryETag: "W/\"abc123\"", manual: true))
+    }
+
     func testShouldPostNotificationOnlyOnceOnAutomaticChecks() {
         XCTAssertTrue(UpdatePolicy.shouldPostNotification(
             forVersion: "1.1.1", lastNotifiedVersion: nil, manual: false
