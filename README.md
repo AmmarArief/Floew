@@ -33,11 +33,11 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch, Window Layouts, and Keep Awake" width="100%" />
+  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Keep Awake, and Quick Controls" width="100%" />
 </p>
 
 <p align="center">
-  <em>Fast Launch workspaces, instant Window Layouts, and a tactile Keep Awake dial — right from your macOS menu bar.</em>
+  <em>Fast Launch with Window Position Memory &amp; Save &amp; Close, a tactile Keep Awake dial, and Quick Controls — right from your macOS menu bar.</em>
 </p>
 
 ---
@@ -79,6 +79,11 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 ---
 
 ## Screenshots
+
+### Settings — Fast Launch & Window Position Memory
+<p align="center">
+  <img src="docs/screenshots/settings-fast-launch.png" alt="Floew Settings — Fast Launch, Window Placement Memory, and Fallback Layout" width="88%" />
+</p>
 
 ### Settings — General, Appearance & Live Health
 <p align="center">
