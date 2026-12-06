@@ -18,6 +18,7 @@ public struct BackupArchive: Codable, Equatable, Sendable {
     public let dockReserveAllDisplays: Bool
     public let diagnosticsEnabled: Bool
     public let language: AppLanguage?
+    public var keepAwake: KeepAwakeConfig?
 
     public init(
         schemaVersion: Int = BackupArchive.currentSchemaVersion,
@@ -29,7 +30,8 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         dragSwap: DragSwapConfig,
         dockReserveAllDisplays: Bool,
         diagnosticsEnabled: Bool,
-        language: AppLanguage? = nil
+        language: AppLanguage? = nil,
+        keepAwake: KeepAwakeConfig? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
@@ -41,6 +43,7 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         self.dockReserveAllDisplays = dockReserveAllDisplays
         self.diagnosticsEnabled = diagnosticsEnabled
         self.language = language
+        self.keepAwake = keepAwake
     }
 
     public func encodedJSON() throws -> Data {
