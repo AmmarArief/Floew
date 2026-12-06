@@ -1,44 +1,175 @@
-# Floew
+<p align="center">
+  <img src="docs/brand/floew-app-icon-squircle.png" width="128" height="128" alt="Floew App Icon" />
+</p>
 
-A fast, native macOS menu bar workspace launcher and tiling window manager. Built with Swift and SwiftUI, zero third-party dependencies, macOS 14 (Sonoma) or later.
+<h1 align="center">Floew</h1>
+
+<p align="center">
+  <strong>Effortless flow for macOS — workspaces, window layouts, and Keep Awake in one native menu bar app.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AmmarArief/Floew/releases/latest">
+    <img src="https://img.shields.io/github/v/release/AmmarArief/Floew?style=for-the-badge&color=235FF0&label=Download" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/AmmarArief/Floew/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/AmmarArief/Floew/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-111827?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+" />
+  <img src="https://img.shields.io/badge/Swift-Zero_Dependencies-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Pure Swift, Zero Dependencies" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge" alt="MIT License" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> •
+  <a href="#features">Features</a> •
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#automation">Automation</a> •
+  <a href="#build-from-source">Build from Source</a>
+</p>
+
+<br />
+
+<p align="center">
+  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch, Window Layouts, and Keep Awake" width="100%" />
+</p>
+
+<p align="center">
+  <em>Fast Launch workspaces, instant Window Layouts, and a tactile Keep Awake dial — right from your macOS menu bar.</em>
+</p>
+
+---
+
+## Why Floew?
+
+Most Mac setups end up juggling three separate menu bar utilities — one to launch app stacks, another to tile windows, and a third to keep the Mac awake during long builds or presentations.
+
+**Floew** brings all three together into a single, lightweight **Swift & SwiftUI** native app with **zero third-party dependencies**, built for Apple Silicon and Intel Macs running macOS 14 (Sonoma) or later.
+
+---
 
 ## Features
 
-- **One-click Workspaces**: Launch pinned apps, switch desktops, apply window layouts, and trigger Focus modes in one action.
-- **Snap & Tiling Layouts**: Built-in layouts plus a visual tree-split custom layout builder.
-- **Global Hotkeys**: Trigger layouts or workspaces from anywhere on macOS.
-- **Auto-Triggers**: Automatically switch workspaces on external monitor connect/disconnect, scheduled times, or calendar events.
-- **Drag-to-Swap & Seam Resize**: Rearrange tiled windows directly on screen.
-- **Automation Surface**: Control Floew via `floew://` URL schemes and Apple Shortcuts (AppIntents):
-  - `floew://workspace/<name-or-uuid>`
-  - `floew://layout/<name-or-uuid>?screen=primary`
-  - `floew://free-mode/toggle` (`on`, `off`)
+### Fast Launch Workspaces
+- **One-click app stacks** — Launch pinned apps, apply a window layout, and switch Focus modes with a single click or global hotkey (`⌥⌘1`, `⌥⌘2`, …).
+- **Live running status** — See which apps in your preset are already running right from the menu bar popover.
+- **Auto-triggers** — Automatically switch workspaces when connecting/disconnecting an external monitor, at scheduled times, or on calendar events.
+- **Always ready** — Pausing automatic window layouts never interrupts Fast Launch presets or hotkeys.
 
-## Development & Build
+### Window Layouts & Tiling
+- **11 ready-to-use presets** — `Full`, `Halves`, `Thirds`, `Quads`, `Main + Side`, split hybrids, and more — each bindable to a global hotkey (`⌃⌘1`–`⌃⌘7`).
+- **Visual layout builder** — Customize column/row split ratios or build tree-split layouts with live screen preview and instant auto-save.
+- **Direct manipulation** — Drag windows to swap slots and resize shared seams right on screen.
 
-Requirements: macOS 14+ and Xcode installed at `/Applications/Xcode.app`.
+### Keep Awake
+- **Interactive countdown dial** — Toggle on demand for `15m`, `30m`, `1h`, `2h`, `4h`, `8h`, `∞`, or `Until…` a specific clock time using native macOS `IOPMAssertion` power assertions.
+- **Smart automation** — Automatically keep awake while an external display is connected, on AC power, or while chosen apps are running.
+- **Closed-lid & battery safety** — Optional clamshell mode (`pmset`) with safe cleanup, plus automatic low-battery cutoff (`10%`–`30%`).
+- **Customizable menu bar indicator** — Choose your active glyph (`Floew`, `Coffee`, `Sun`, `Eye`, `Flame`), tint color (Cobalt Blue by default), optional remaining-time badge, and right-click quick toggle.
+
+### Designed to Feel Native on macOS
+- **Live Appearance & Translucent Glass** — Switch Floew between **System**, **Light**, and **Dark** independently of macOS, with separate translucent glass toggles for Settings windows and the menu bar popover.
+- **Instant Bilingual UI** — Switch live between **English** and **Bahasa Indonesia** across every window and menu bar panel.
+- **Global Quick Shortcuts** — Open the menu bar panel (`⌃⌥⌘F`) or toggle Keep Awake (`⌃⌥⌘K`) from anywhere via lightweight Carbon hotkeys.
+- **Built-in Updater & Backups** — Red menu bar update indicator, in-app *What's New* release notes, Launch at Login (`SMAppService`), and full JSON backup/restore.
+
+---
+
+## Screenshots
+
+### Settings — General, Appearance & Live Health
+<p align="center">
+  <img src="docs/screenshots/settings-general.png" alt="Floew Settings — General, Theme & Glass" width="88%" />
+</p>
+
+### Settings — Keep Awake & Smart Automation
+<p align="center">
+  <img src="docs/screenshots/settings-keep-awake.png" alt="Floew Settings — Keep Awake Dashboard" width="88%" />
+</p>
+
+### Settings — Visual Layout Builder
+<p align="center">
+  <img src="docs/screenshots/settings-layouts.png" alt="Floew Settings — Custom Layout Builder" width="88%" />
+</p>
+
+---
+
+## Install
+
+### Download Universal DMG (Recommended)
+1. Grab the latest **`Floew-*.dmg`** from [GitHub Releases](https://github.com/AmmarArief/Floew/releases/latest) (Universal binary: Apple Silicon & Intel, macOS 14+).
+2. Open the DMG and drag **Floew.app** into **Applications**.
+3. Launch **Floew** and grant **Accessibility** permission when prompted (**System Settings → Privacy & Security → Accessibility**).
+
+> **Note for ad-hoc signed releases:** If macOS Gatekeeper warns that the app is from an unidentified developer, run once in Terminal:
+> ```bash
+> xattr -cr /Applications/Floew.app
+> ```
+> See [docs/INSTALL.md](docs/INSTALL.md) for local build and Accessibility troubleshooting tips.
+
+---
+
+## Automation
+
+Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (`AppIntents`):
+
+| URL Scheme | Action |
+|---|---|
+| `floew://workspace/<name-or-uuid>` | Launch a Fast Launch workspace by name or UUID |
+| `floew://layout/<name-or-uuid>?screen=primary` | Apply a window layout on the primary or active display |
+| `floew://free-mode/toggle` | Toggle paused window layouts (`on` / `off` / `toggle`) |
+
+---
+
+## Build from Source
+
+**Requirements:** macOS 14+ and Xcode installed at `/Applications/Xcode.app`.
 
 ```bash
-# Run core unit tests
+# Clone the repository
+git clone https://github.com/AmmarArief/Floew.git
+cd Floew
+
+# Run the core unit test suite (505 tests)
 swift test
 
-# Build a side-by-side debug testing app (dist/Floew-testing.app)
+# Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
 # Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.0.0.dmg)
 ./scripts/build-dmg.sh 1.0.0
 
-# Regenerate AppIcon, volume icon, DMG backdrop, and SVG brand masters
+# Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py
 ```
 
+---
+
 ## Architecture
 
-- `Sources/FloewCore/` — Framework-neutral Swift package containing layout geometry, tiling engine, stores, URL router, diagnostics, and hotkey models.
-- `Tests/FloewCoreTests/` — Unit test suite for `FloewCore`.
-- `FloewApp/` — Native macOS SwiftUI + AppKit menu bar app, Accessibility (AX) integration, AppIntents, and Settings UI.
+```text
+Floew/
+├── Sources/FloewCore/      # Framework-neutral Swift package (layouts, tiling engine,
+│                           #   Keep Awake engine, stores, URL router, hotkey models)
+├── Tests/FloewCoreTests/   # 505 SwiftPM unit tests covering core logic & persistence
+├── FloewApp/               # Native SwiftUI + AppKit menu bar app, AX integration,
+│                           #   AppIntents, Keep Awake controller, and Settings UI
+├── docs/
+│   ├── brand/              # Canonical SVG/PNG sailboat brand kit & AppIcon sources
+│   ├── screenshots/        # Retina menu bar and Settings screenshots
+│   └── specs/              # Feature specifications
+└── scripts/                # Testing build, universal DMG packager, icon generator
+```
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and verify `swift test` plus an unsigned Xcode build pass before opening a pull request.
 
 ## License & Attribution
 
-Released under the [MIT License](LICENSE).
-Based on [Setpiece](https://github.com/ChiFungHillmanChan/setpiece) (MIT License, Copyright © 2026 Hillman Chan).
+Released under the [MIT License](LICENSE) — Copyright © 2026 M. Ammar R. Arief.
+Originally forked from and built upon [Setpiece](https://github.com/ChiFungHillmanChan/setpiece) (MIT License, Copyright © 2026 Hillman Chan).
