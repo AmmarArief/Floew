@@ -84,6 +84,11 @@ struct MenuBarContentView: View {
         }
         .frame(width: 324)
         .fixedSize(horizontal: false, vertical: true)
+        .background(
+            settingsStore.general.translucentPopover
+                ? Color.clear
+                : Color(nsColor: .windowBackgroundColor)
+        )
         .onExitCommand { closePanel() }
     }
 

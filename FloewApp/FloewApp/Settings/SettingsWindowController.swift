@@ -1,4 +1,5 @@
 import AppKit
+import FloewCore
 import SwiftUI
 
 /// Hosts `SettingsRoot` in a real `NSWindow` (rather than a `Settings { }` Scene)
@@ -7,28 +8,34 @@ import SwiftUI
 /// permanent Dock icon for a menu-bar utility.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    private let coordinator: Coordinator
     private let layoutVM: LayoutStoreViewModel
     private let settingsVM: SettingsStoreViewModel
     private let workspaceVM: WorkspaceStoreViewModel
     private let keepAwakeController: KeepAwakeController
+    private let launchAtLogin: LaunchAtLoginController
     private let updateChecker: UpdateChecker
     private let navigation = SettingsNavigation()
 
     init(
+        coordinator: Coordinator,
         layoutVM: LayoutStoreViewModel,
         settingsVM: SettingsStoreViewModel,
         workspaceVM: WorkspaceStoreViewModel,
         keepAwakeController: KeepAwakeController,
+        launchAtLogin: LaunchAtLoginController,
         updateChecker: UpdateChecker,
         calendarPermissionRequester: @escaping () async -> Bool,
         reopenWelcome: @escaping () -> Void,
         openUpdateModal: @escaping () -> Void,
         exportDiagnostics: @escaping () async -> Void
     ) {
+        self.coordinator = coordinator
         self.layoutVM = layoutVM
         self.settingsVM = settingsVM
         self.workspaceVM = workspaceVM
         self.keepAwakeController = keepAwakeController
+        self.launchAtLogin = launchAtLogin
         self.updateChecker = updateChecker
         let host = NSHostingController(
             rootView: SettingsRoot(
@@ -38,12 +45,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 openUpdateModal: openUpdateModal,
                 exportDiagnostics: exportDiagnostics
             )
+                .modifier(WindowBackdrop())
+                .environmentObject(coordinator)
                 .environmentObject(layoutVM)
                 .environmentObject(settingsVM)
                 .environmentObject(workspaceVM)
                 .environmentObject(keepAwakeController)
+                .environmentObject(launchAtLogin)
                 .environmentObject(updateChecker)
-                .modifier(WindowBackdrop())
         )
         // The hosting controller MUST be the window's root `contentViewController`.
         // `NSHostingController` only bridges its SwiftUI `.toolbar` content into
@@ -100,9 +109,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// an `NSVisualEffectView` behind the SwiftUI hierarchy, whose own backgrounds
 /// stay clear (see `DetailTabChrome` in `SettingsRoot`). No-op on macOS 14/15.
 private struct WindowBackdrop: ViewModifier {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
+
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.background(VisualEffectBackdrop().ignoresSafeArea())
+            content.background {
+                if settingsVM.general.translucentWindows {
+                    VisualEffectBackdrop().ignoresSafeArea()
+                } else {
+                    Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+                }
+            }
         } else {
             content
         }

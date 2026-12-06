@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import FloewCore
+import class FloewCore.Cancellable
 import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
@@ -75,15 +76,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     lazy var keepAwakeController: KeepAwakeController = KeepAwakeController(settingsStore: settingsStore)
 
+    /// Launch at login controller (`SMAppService.mainApp`).
+    @MainActor
+    lazy var launchAtLogin: LaunchAtLoginController = LaunchAtLoginController()
+
+    /// Dedicated Carbon hotkey manager for General quick shortcuts (Toggle Keep Awake,
+    /// Open Floew Menu) — works in any app without requiring Accessibility access.
+    private let generalHotkeyManager = HotkeyManager()
+    private var generalSettingsToken: Cancellable?
+
     /// Single shared instance — re-shown on subsequent "Settings…" clicks
     /// rather than recreated, so view-model state survives close/reopen.
     @MainActor
     private lazy var settingsWindow: SettingsWindowController = {
         SettingsWindowController(
+            coordinator: coordinator,
             layoutVM: layoutVM,
             settingsVM: settingsVM,
             workspaceVM: workspaceVM,
             keepAwakeController: keepAwakeController,
+            launchAtLogin: launchAtLogin,
             updateChecker: updateChecker,
             calendarPermissionRequester: { [weak self] in
                 guard let watcher = self?.triggerSupervisor?.calendar else { return false }
@@ -294,6 +306,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Starts permission polling + notification helper + hotkey registrar.
         coordinator.start()
         keepAwakeController.startMonitoring()
+        applyGeneralPreferences()
+        generalSettingsToken = settingsStore.onChange { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.applyGeneralPreferences()
+            }
+        }
 
         // Install centered menu bar status item + NSPopover.
         self.menuBarController = MenuBarPopoverController(
@@ -371,9 +389,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        generalHotkeyManager.unregisterAll()
+        generalSettingsToken?.cancel()
+        generalSettingsToken = nil
         keepAwakeController.cleanupOnTerminate()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()
+    }
+
+    @MainActor
+    private func applyGeneralPreferences() {
+        let general = settingsStore.general
+        switch general.appearance {
+        case .system:
+            NSApp.appearance = nil
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+
+        generalHotkeyManager.unregisterAll()
+        if general.keepAwakeShortcutEnabled {
+            let chord = general.keepAwakeShortcut
+            generalHotkeyManager.register(
+                uuid: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID(),
+                keyCode: chord.keyCode,
+                modifiers: chord.carbonModifiers
+            ) { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.keepAwakeController.toggleDefault()
+                }
+            }
+        }
+        if general.popoverShortcutEnabled {
+            let chord = general.popoverShortcut
+            // Avoid double-registering the exact same chord twice.
+            let duplicatesKeepAwake = general.keepAwakeShortcutEnabled
+                && chord.conflicts(with: general.keepAwakeShortcut)
+            if !duplicatesKeepAwake {
+                generalHotkeyManager.register(
+                    uuid: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2") ?? UUID(),
+                    keyCode: chord.keyCode,
+                    modifiers: chord.carbonModifiers
+                ) { [weak self] in
+                    Task { @MainActor [weak self] in
+                        self?.menuBarController?.toggle()
+                    }
+                }
+            }
+        }
     }
 
     /// URL scheme entry point. macOS dispatches `floew://...` URLs here

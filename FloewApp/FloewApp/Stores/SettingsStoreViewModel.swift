@@ -15,6 +15,7 @@ final class SettingsStoreViewModel: ObservableObject {
     @Published private(set) var dockReserveAllDisplays: Bool
     @Published private(set) var language: AppLanguage
     @Published private(set) var keepAwake: KeepAwakeConfig
+    @Published private(set) var general: GeneralConfig
     /// Set by `AppDelegate` so toggling `diagnosticsEnabled` from the
     /// AboutTab can drain the writer + delete artifacts (off) or recreate
     /// the writer with a fresh salt (on). Async because disable awaits
@@ -30,6 +31,7 @@ final class SettingsStoreViewModel: ObservableObject {
         self.dockReserveAllDisplays = store.dockReserveAllDisplays
         self.language = store.language
         self.keepAwake = store.keepAwake
+        self.general = store.general
         let weakSelf = WeakBox(self)
         self.token = store.onChange {
             Task { @MainActor in
@@ -40,6 +42,7 @@ final class SettingsStoreViewModel: ObservableObject {
                 strong.dockReserveAllDisplays = strong.store.dockReserveAllDisplays
                 strong.language = strong.store.language
                 strong.keepAwake = strong.store.keepAwake
+                strong.general = strong.store.general
             }
         }
     }
@@ -53,6 +56,12 @@ final class SettingsStoreViewModel: ObservableObject {
         guard config != store.keepAwake else { return }
         self.keepAwake = config
         try? store.setKeepAwake(config)
+    }
+
+    func setGeneral(_ config: GeneralConfig) {
+        guard config != store.general else { return }
+        self.general = config
+        try? store.setGeneral(config)
     }
 
     func setDiagnosticsEnabled(_ value: Bool) async {

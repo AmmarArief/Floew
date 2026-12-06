@@ -24,6 +24,8 @@ public final class SettingsStore {
     public private(set) var language: AppLanguage
     /// Keep Awake preferences (sleep assertions, automation triggers, and menu bar indicator).
     public private(set) var keepAwake: KeepAwakeConfig
+    /// General preferences (appearance, translucency, and global quick shortcuts).
+    public private(set) var general: GeneralConfig
     private let fileURL: URL
     private var observers: [UUID: () -> Void] = [:]
 
@@ -40,6 +42,7 @@ public final class SettingsStore {
             self.dockReserveAllDisplays = decoded.dockReserveAllDisplays
             self.language = decoded.language
             self.keepAwake = decoded.keepAwake
+            self.general = decoded.general
             if decoded.needsRewrite { try persist() }
         } else {
             self.animation = .default
@@ -48,6 +51,7 @@ public final class SettingsStore {
             self.dockReserveAllDisplays = false
             self.language = .default
             self.keepAwake = .default
+            self.general = .default
             try persist()
         }
     }
@@ -88,6 +92,12 @@ public final class SettingsStore {
         for h in observers.values { h() }
     }
 
+    public func setGeneral(_ config: GeneralConfig) throws {
+        general = config
+        try persist()
+        for h in observers.values { h() }
+    }
+
     public func onChange(_ handler: @escaping () -> Void) -> Cancellable {
         let token = UUID()
         observers[token] = handler
@@ -102,7 +112,8 @@ public final class SettingsStore {
             diagnosticsEnabled: diagnosticsEnabled,
             dockReserveAllDisplays: dockReserveAllDisplays,
             language: language,
-            keepAwake: keepAwake
+            keepAwake: keepAwake,
+            general: general
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -126,6 +137,7 @@ public final class SettingsStore {
                            dockReserveAllDisplays: v5.dockReserveAllDisplays,
                            language: v5.language ?? .default,
                            keepAwake: v5.keepAwake ?? .default,
+                           general: v5.general ?? .default,
                            needsRewrite: false)
         case 4:
             let v4 = try JSONDecoder().decode(StoredFile.self, from: data)
@@ -138,6 +150,7 @@ public final class SettingsStore {
                            dockReserveAllDisplays: false,
                            language: v4.language ?? .default,
                            keepAwake: v4.keepAwake ?? .default,
+                           general: v4.general ?? .default,
                            needsRewrite: true)
         case 3:
             let v3 = try JSONDecoder().decode(StoredFileV3.self, from: data)
@@ -146,6 +159,7 @@ public final class SettingsStore {
                            dockReserveAllDisplays: false,
                            language: .default,
                            keepAwake: .default,
+                           general: .default,
                            needsRewrite: true)
         case 2:
             let v2 = try JSONDecoder().decode(StoredFileV2.self, from: data)
@@ -155,6 +169,7 @@ public final class SettingsStore {
                            diagnosticsEnabled: true, dockReserveAllDisplays: false,
                            language: .default,
                            keepAwake: .default,
+                           general: .default,
                            needsRewrite: true)
         case 1:
             let v1 = try JSONDecoder().decode(StoredFileV1.self, from: data)
@@ -162,6 +177,7 @@ public final class SettingsStore {
                            diagnosticsEnabled: true, dockReserveAllDisplays: false,
                            language: .default,
                            keepAwake: .default,
+                           general: .default,
                            needsRewrite: true)
         default:
             guard versionProbe.version > currentVersion else {
@@ -186,6 +202,7 @@ public final class SettingsStore {
                 dockReserveAllDisplays: future.dockReserveAllDisplays ?? false,
                 language: future.language ?? .default,
                 keepAwake: future.keepAwake ?? .default,
+                general: future.general ?? .default,
                 needsRewrite: false
             )
         }
@@ -202,6 +219,7 @@ public final class SettingsStore {
         let dockReserveAllDisplays: Bool
         let language: AppLanguage
         let keepAwake: KeepAwakeConfig
+        let general: GeneralConfig
         let needsRewrite: Bool
     }
 
@@ -213,6 +231,7 @@ public final class SettingsStore {
         let dockReserveAllDisplays: Bool
         let language: AppLanguage?
         let keepAwake: KeepAwakeConfig?
+        let general: GeneralConfig?
     }
 
     /// Every field optional, so a file from a future schema still yields
@@ -224,6 +243,7 @@ public final class SettingsStore {
         let dockReserveAllDisplays: Bool?
         let language: AppLanguage?
         let keepAwake: KeepAwakeConfig?
+        let general: GeneralConfig?
     }
 
     private struct StoredFileV3: Codable {

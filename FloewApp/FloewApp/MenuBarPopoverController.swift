@@ -127,6 +127,14 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         }
     }
 
+    func toggle() {
+        if popover.isShown {
+            close()
+        } else {
+            open()
+        }
+    }
+
     func open() {
         guard let button = statusItem.button else { return }
         // Refresh preferred size before presenting so the first frame matches content.

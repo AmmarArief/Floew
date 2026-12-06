@@ -6,13 +6,15 @@ import FloewCore
 /// Settings tab (e.g. "Manage layouts in Settings" → `.layouts`).
 @MainActor
 final class SettingsNavigation: ObservableObject {
-    @Published var selectedTab: SettingsRoot.Tab = .workspaces
+    @Published var selectedTab: SettingsRoot.Tab = .general
 }
 
 /// Root view of the Settings window. Grouped sidebar navigation with live search:
-/// Essentials (Fast Launch, Layouts, Interaction) + App (Keyboard shortcuts, Advanced, About, What's New).
+/// Essentials (General, Fast Launch, Layouts, Interaction) + Energy (Keep Awake)
+/// + App (Keyboard shortcuts, Advanced, About, What's New).
 struct SettingsRoot: View {
     enum Tab: String, CaseIterable, Identifiable {
+        case general
         case workspaces
         case layouts
         case interaction
@@ -26,6 +28,7 @@ struct SettingsRoot: View {
 
         func title(in lang: AppLanguage) -> String {
             switch self {
+            case .general:     return lang.t("General", id: "Umum")
             case .workspaces:  return "Fast Launch"
             case .layouts:     return lang.t("Layouts", id: "Layout")
             case .interaction: return lang.t("Interaction", id: "Interaksi")
@@ -39,6 +42,7 @@ struct SettingsRoot: View {
 
         var symbol: String {
             switch self {
+            case .general:     return "gearshape.fill"
             case .workspaces:  return "play.square.stack.fill"
             case .layouts:     return "rectangle.split.2x2"
             case .interaction: return "hand.draw"
@@ -52,6 +56,7 @@ struct SettingsRoot: View {
 
         var searchKeywords: String {
             switch self {
+            case .general:     return "general startup login language appearance dark light system glass translucent shortcut feedback update umum bahasa tema gelap terang kaca"
             case .workspaces:  return "fastlaunch workspaces presets apps launch icons triggers pin star preset aplikasi"
             case .layouts:     return "layouts tiling snap halves thirds quads custom split tata letak"
             case .interaction: return "interaction animation smooth duration easing drag swap dock space language bahasa inggris indonesia"
@@ -64,7 +69,7 @@ struct SettingsRoot: View {
         }
     }
 
-    private static let essentialsTabs: [Tab] = [.workspaces, .layouts, .interaction]
+    private static let essentialsTabs: [Tab] = [.general, .workspaces, .layouts, .interaction]
     private static let energyTabs: [Tab] = [.keepAwake]
     private static let appTabs: [Tab] = [.hotkeys, .advanced, .about, .whatsNew]
 
@@ -153,6 +158,11 @@ struct SettingsRoot: View {
         } detail: {
             Group {
                 switch navigation.selectedTab {
+                case .general:
+                    GeneralTab(
+                        openUpdateModal: openUpdateModal,
+                        onSelectKeepAwakeTab: { navigation.selectedTab = .keepAwake }
+                    )
                 case .workspaces:
                     WorkspacesTab(
                         workspaceStore: workspaceVM,
@@ -200,7 +210,7 @@ struct SettingsRoot: View {
         switch tab {
         case .workspaces, .layouts:
             return true
-        case .interaction, .keepAwake, .hotkeys, .advanced, .about, .whatsNew:
+        case .general, .interaction, .keepAwake, .hotkeys, .advanced, .about, .whatsNew:
             return false
         }
     }
