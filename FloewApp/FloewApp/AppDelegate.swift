@@ -377,6 +377,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             notifier: notifier
         )
 
+        updateChecker.onNewVersionDiscovered = { [weak self] version in
+            guard let self else { return }
+            let lang = self.settingsStore.language
+            self.coordinator.notification?.notify(
+                title: lang.t("Floew v\(version) is available", id: "Floew v\(version) tersedia"),
+                body: lang.t("Open Floew from the menu bar to update.", id: "Buka Floew dari menu bar untuk memperbarui.")
+            )
+        }
         updateChecker.startPeriodicChecks()
 
         // V0.5.4: welcome on first launch regardless of AX state. If the
@@ -480,10 +488,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard let version = updateChecker.availableVersion else { return }
         updateReleaseWindow.hide()
         if let dmgURL = updateChecker.dmgURL {
+            let expectedSHA256 = updateChecker.dmgDigest
+            let expectedBytes = updateChecker.dmgExpectedBytes
             menuBarController?.open()
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.updateInstaller.install(dmgURL: dmgURL, version: version)
+                await self.updateInstaller.install(
+                    dmgURL: dmgURL,
+                    version: version,
+                    expectedSHA256: expectedSHA256,
+                    expectedBytes: expectedBytes
+                )
             }
         } else if updateChecker.isPreviewMode {
             menuBarController?.open()

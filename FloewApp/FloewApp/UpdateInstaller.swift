@@ -1,31 +1,20 @@
 import AppKit
 import Combine
+import FloewCore
 import Foundation
 import os
 
-/// V0.5.6: Sparkle-free in-app updater.
+/// Sparkle-free in-app updater supporting both Developer ID signed releases and
+/// SHA-256 verified community ad-hoc GitHub Releases.
 ///
 /// Flow:
-///   1. Download the DMG asset to `~/Library/Caches/FastLaunch/`.
-///   2. `codesign -dv` the DMG and confirm its TeamIdentifier matches this app's signing team.
-///   3. Write a helper bash script to `/tmp/`, launch it detached via
-///      `nohup`, then `NSApp.terminate(nil)`.
-///   4. Helper waits for FastLaunch's PID to exit, mounts the DMG, replaces
-///      `/Applications/Floew.app` (or wherever FastLaunch was installed) with
-///      `ditto --noqtn` so the `com.apple.macl` xattr that anchors the TCC
-///      Accessibility grant is preserved, unmounts, and `open`s the new app.
-///
-/// Why not Sparkle: zero-dependency posture, plus we already have the GitHub
-/// release polling and the DMG pipeline.
-///
-/// Why TCC survives: macOS TCC binds the Accessibility grant to the binary's
-/// **Designated Requirement** (`anchor apple generic and identifier
-/// "com.ammar.Floew" and certificate ... and certificate leaf[subject.OU]
-/// = "<TEAM_ID>"`). That requirement is stable across any release signed
-/// with the same Developer ID, so TCC accepts the new binary. `ditto`
-/// preserves the `com.apple.macl` xattr (TCC's per-file pointer); the new
-/// install's `com.apple.quarantine` xattr is stripped to avoid a Gatekeeper
-/// re-prompt.
+///   1. Preflight trust check (HTTPS GitHub Releases host, writable target, non-translocated).
+///   2. Download the DMG asset to `~/Library/Caches/Floew/`.
+///   3. Verify file size, GitHub SHA-256 asset digest, `hdiutil verify`, and
+///      (for Developer ID builds) matching `TeamIdentifier`.
+///   4. Launch a detached helper script, then quit Floew so it can mount the DMG,
+///      verify the bundle ID, replace the app via `ditto --noqtn`, clear quarantine,
+///      re-register with LaunchServices, and relaunch.
 @MainActor
 final class UpdateInstaller: ObservableObject {
     enum Phase: Equatable {
@@ -70,10 +59,16 @@ final class UpdateInstaller: ObservableObject {
         return nil
     }
 
-    /// Kicks off the full download → verify → install → quit flow. On
-    /// success this function does not return — Floew quits before the helper
-    /// finishes. On failure, `lastError` is populated.
-    func install(dmgURL: URL, version: String) async {
+    /// Kicks off the full preflight → download → verify → install → quit flow.
+    /// Supports both Developer ID signed releases (matching `TeamIdentifier`) and
+    /// community ad-hoc GitHub Releases (verified via GitHub's SHA-256 asset
+    /// digest + `hdiutil verify` + bundle ID check).
+    func install(
+        dmgURL: URL,
+        version: String,
+        expectedSHA256: String? = nil,
+        expectedBytes: Int64? = nil
+    ) async {
         guard !isInstalling else { return }
         isInstalling = true
         phase = .downloading(progress: 0)
@@ -83,13 +78,23 @@ final class UpdateInstaller: ObservableObject {
         }
 
         do {
+            try preflightInstall(dmgURL: dmgURL)
+
             statusMessage = String(format: String(localized: "update.installer.downloading"), version)
             log.info("downloading \(dmgURL.absoluteString, privacy: .public)")
             let dmgPath = try await downloadDMG(from: dmgURL, version: version)
 
             phase = .verifying
             statusMessage = String(localized: "update.installer.verifying")
-            try verifyDMGSignature(dmgPath: dmgPath)
+            let currentTeamID = currentBundleTeamID()
+            try await Task.detached(priority: .userInitiated) {
+                try Self.verifyDownloadedDMG(
+                    dmgPath: dmgPath,
+                    expectedSHA256: expectedSHA256,
+                    expectedBytes: expectedBytes,
+                    expectedTeamID: currentTeamID
+                )
+            }.value
 
             phase = .installing
             statusMessage = String(localized: "update.installer.installing")
@@ -101,15 +106,17 @@ final class UpdateInstaller: ObservableObject {
             NSApp.terminate(nil)
         } catch {
             log.error("install failed: \(String(describing: error), privacy: .public)")
-            lastError = String(describing: error)
+            // Clear progress state BEFORE presenting the modal alert so the
+            // popover never stays stuck on "Verifying update… 100%".
+            isInstalling = false
+            phase = .idle
+            lastError = error.localizedDescription
             statusMessage = nil
 
-            // Surface to the user via macOS alert — they triggered an
-            // install and got nothing visible, so without this they'd assume
-            // the update button is broken.
+            NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = String(localized: "update.installer.failed.title")
-            alert.informativeText = lastError ?? ""
+            alert.informativeText = error.localizedDescription
             alert.alertStyle = .warning
             alert.addButton(withTitle: String(localized: "common.ok"))
             alert.runModal()
@@ -185,41 +192,115 @@ final class UpdateInstaller: ObservableObject {
         }
     }
 
-    // MARK: - Signature verification
+    // MARK: - Preflight & Integrity Verification
 
-    private func verifyDMGSignature(dmgPath: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        process.arguments = ["-dv", "--verbose=4", dmgPath.path]
-        let stderr = Pipe()
-        process.standardError = stderr
-        process.standardOutput = Pipe()
-        try process.run()
-        process.waitUntilExit()
-        let output = String(
-            data: stderr.fileHandleForReading.readDataToEndOfFile(),
-            encoding: .utf8
-        ) ?? ""
+    private func preflightInstall(dmgURL: URL) throws {
+        guard UpdatePolicy.isTrustedDownloadURL(dmgURL) else {
+            throw NSError(
+                domain: "UpdateInstaller", code: 1,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Update download URL is not from a trusted GitHub Releases host."]
+            )
+        }
 
-        guard process.terminationStatus == 0 else {
+        let appURL = Bundle.main.bundleURL
+        let isReadOnly = (try? appURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) ?? false
+        if UpdatePolicy.runsFromImmutableLocation(appPath: appURL.path, isVolumeReadOnly: isReadOnly) {
+            throw NSError(
+                domain: "UpdateInstaller", code: 4,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Floew is running from a read-only or translocated location. Move Floew.app to your Applications folder first, then try updating again."]
+            )
+        }
+
+        let parentDir = appURL.deletingLastPathComponent().path
+        if !FileManager.default.isWritableFile(atPath: parentDir) {
+            throw NSError(
+                domain: "UpdateInstaller", code: 5,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Floew does not have write permission to \(parentDir). Please download the update from GitHub Releases directly."]
+            )
+        }
+    }
+
+    nonisolated private static func verifyDownloadedDMG(
+        dmgPath: URL,
+        expectedSHA256: String?,
+        expectedBytes: Int64?,
+        expectedTeamID: String?
+    ) throws {
+        if let expectedBytes, expectedBytes > 0 {
+            let attrs = try FileManager.default.attributesOfItem(atPath: dmgPath.path)
+            let actualBytes = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+            guard actualBytes == expectedBytes else {
+                throw NSError(
+                    domain: "UpdateInstaller", code: 2,
+                    userInfo: [NSLocalizedDescriptionKey:
+                        "Downloaded DMG size mismatch (expected \(expectedBytes) bytes, got \(actualBytes) bytes)."]
+                )
+            }
+        }
+
+        var sha256Verified = false
+        if let expectedSHA256 {
+            let matched = try UpdatePolicy.verifySHA256(ofFileAt: dmgPath, expectedHex: expectedSHA256)
+            guard matched else {
+                throw NSError(
+                    domain: "UpdateInstaller", code: 2,
+                    userInfo: [NSLocalizedDescriptionKey:
+                        "Downloaded DMG failed SHA-256 integrity verification. Refusing to install."]
+                )
+            }
+            sha256Verified = true
+        }
+
+        // Verify DMG container checksum off the main thread without blocking pipes.
+        let verifyProc = Process()
+        verifyProc.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        verifyProc.arguments = ["verify", dmgPath.path]
+        verifyProc.standardOutput = FileHandle.nullDevice
+        verifyProc.standardError = FileHandle.nullDevice
+        try verifyProc.run()
+        verifyProc.waitUntilExit()
+        guard verifyProc.terminationStatus == 0 else {
             throw NSError(
                 domain: "UpdateInstaller", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "codesign verification failed: \(output)"]
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Downloaded DMG is corrupted (hdiutil verify failed)."]
             )
         }
-        guard let expectedTeamID = currentBundleTeamID() else {
-            throw NSError(
-                domain: "UpdateInstaller", code: 3,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "This build is ad-hoc signed without an Apple Developer Team ID. Please download updates from GitHub Releases directly."]
-            )
-        }
-        guard output.contains("TeamIdentifier=\(expectedTeamID)") else {
-            throw NSError(
-                domain: "UpdateInstaller", code: 3,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "DMG is not signed by Team ID \(expectedTeamID). Refusing to install."]
-            )
+
+        // If this running build is signed with an Apple Developer Team ID,
+        // require the DMG to be signed by the exact same team.
+        if let expectedTeamID {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            process.arguments = ["-dv", "--verbose=4", dmgPath.path]
+            let stderr = Pipe()
+            process.standardError = stderr
+            process.standardOutput = FileHandle.nullDevice
+            try process.run()
+            let errData = stderr.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let output = String(data: errData, encoding: .utf8) ?? ""
+
+            guard process.terminationStatus == 0,
+                  output.contains("TeamIdentifier=\(expectedTeamID)") else {
+                throw NSError(
+                    domain: "UpdateInstaller", code: 3,
+                    userInfo: [NSLocalizedDescriptionKey:
+                        "DMG is not signed by Team ID \(expectedTeamID). Refusing to install."]
+                )
+            }
+        } else {
+            // Ad-hoc community release: require a verified SHA-256 digest from GitHub Releases.
+            guard sha256Verified else {
+                throw NSError(
+                    domain: "UpdateInstaller", code: 3,
+                    userInfo: [NSLocalizedDescriptionKey:
+                        "Release asset has no SHA-256 digest to verify this ad-hoc build. Please download from GitHub Releases directly."]
+                )
+            }
         }
     }
 
@@ -228,36 +309,38 @@ final class UpdateInstaller: ObservableObject {
     private func launchHelperScript(dmgPath: URL) throws {
         let appPID = ProcessInfo.processInfo.processIdentifier
         let appPath = Bundle.main.bundleURL.path
+        let expectedBundleID = Bundle.main.bundleIdentifier ?? "com.ammar.Floew"
         let scriptPath = "/tmp/floew-update-\(UUID().uuidString).sh"
         let logPath = "/tmp/floew-update-\(appPID).log"
 
         let script = """
         #!/bin/bash
-        # FastLaunch auto-update helper. Generated and launched by UpdateInstaller.
+        # Floew auto-update helper. Generated and launched by UpdateInstaller.
         set -uo pipefail
         DMG=\(escapeShell(dmgPath.path))
         APP_PID=\(appPID)
         APP_DEST=\(escapeShell(appPath))
+        EXPECTED_BUNDLE_ID=\(escapeShell(expectedBundleID))
         LOG=\(escapeShell(logPath))
 
         exec >>"$LOG" 2>&1
         echo ""
-        echo "[$(date)] FastLaunch update helper starting"
+        echo "[$(date)] Floew update helper starting"
         echo "  DMG: $DMG"
         echo "  Target: $APP_DEST"
-        echo "  Waiting on FastLaunch PID $APP_PID..."
+        echo "  Waiting on Floew PID $APP_PID..."
 
-        # Wait up to 30s for FastLaunch to quit cleanly.
+        # Wait up to 30s for Floew to quit cleanly.
         for i in $(seq 1 60); do
             if ! ps -p $APP_PID > /dev/null 2>&1; then
-                echo "  FastLaunch exited after $((i / 2))s"
+                echo "  Floew exited after $((i / 2))s"
                 break
             fi
             sleep 0.5
         done
 
         if ps -p $APP_PID > /dev/null 2>&1; then
-            echo "ERROR: FastLaunch did not exit within 30s — aborting install"
+            echo "ERROR: Floew did not exit within 30s — aborting install"
             exit 1
         fi
 
@@ -275,8 +358,14 @@ final class UpdateInstaller: ObservableObject {
             hdiutil detach "$MOUNT" -force >/dev/null 2>&1 || true
             exit 1
         fi
+        SRC_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$SRC_APP/Contents/Info.plist" 2>/dev/null || true)
+        if [ "$SRC_BUNDLE_ID" != "$EXPECTED_BUNDLE_ID" ]; then
+            echo "ERROR: bundle ID mismatch (expected $EXPECTED_BUNDLE_ID, got $SRC_BUNDLE_ID)"
+            hdiutil detach "$MOUNT" -force >/dev/null 2>&1 || true
+            exit 1
+        fi
         echo "  Mounted at: $MOUNT"
-        echo "  Source app: $SRC_APP"
+        echo "  Source app: $SRC_APP ($SRC_BUNDLE_ID)"
 
         BACKUP="/tmp/Floew.app.bak-$$"
         if [ -d "$APP_DEST" ]; then
@@ -300,7 +389,7 @@ final class UpdateInstaller: ObservableObject {
         hdiutil detach "$MOUNT" -force >/dev/null 2>&1 || true
         rm -f "$DMG"
 
-        echo "Install complete. Launching new FastLaunch…"
+        echo "Install complete. Launching new Floew…"
         /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister -f "$APP_DEST" 2>/dev/null || true
         open -n "$APP_DEST"
 

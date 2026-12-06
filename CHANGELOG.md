@@ -2,6 +2,13 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.1] - 2026-12-06
+
+### Added
+- **Responsive automatic update checks (Vorssaint pattern + ETag)**: checks 5 seconds after launch, hourly in the background (with 5-minute power tolerance, removing the old 24-hour block), and automatically when waking from sleep, reactivating the app, or opening the menu bar popover if the last check is ≥ 15 minutes old — using GitHub `ETag` (`If-None-Match`) so unchanged checks cost zero API rate limit.
+- **One-time macOS update notification**: posts a native macOS notification once per newly discovered release (EN / ID localized).
+- **Verified one-click self-update for community ad-hoc builds**: verifies GitHub Releases HTTPS host, exact file size, GitHub's official `SHA-256` asset digest, `hdiutil verify`, and matching `CFBundleIdentifier` (while still enforcing strict Apple Developer `TeamIdentifier` checks on Developer ID signed builds), plus pre-flight checks for read-only / App Translocation paths and human-readable error alerts.
+
 ## [1.1.0] - 2026-12-06
 
 ### Performance & Size

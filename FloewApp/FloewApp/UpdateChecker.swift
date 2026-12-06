@@ -4,23 +4,19 @@ import Foundation
 import FloewCore
 import os
 
-/// Passive update nudge: polls the GitHub `releases/latest` endpoint at most
-/// once every 24 hours per device and, when the remote tag is newer than the
-/// running bundle version, publishes the pair so `MenuBarContentView` can
-/// show an "Update available" menu item that opens the release page in the
-/// browser.
-///
-/// Deliberately *not* Sparkle (and not silent auto-install):
-/// - Keeping the user in the DMG install path preserves the same install
-///   ritual across Homebrew and direct-download users — no divergence in
-///   support flows.
-/// - No signature verification here; Gatekeeper runs on the downloaded DMG
-///   (notarized v0.5.0+, so no prompt).
+/// Checks GitHub Releases for a newer Floew version using Vorssaint's responsive
+/// cadence plus GitHub ETag (`If-None-Match`) caching:
+/// - 5 s after launch (non-blocking)
+/// - Hourly repeating timer (5 min tolerance, no 24 h block)
+/// - On wake from sleep, app reactivation, and menu bar popover open (if last check ≥ 15 min old)
+/// - Manual "Check now" always bypasses ETag and staleness
 @MainActor
 final class UpdateChecker: ObservableObject {
     @Published private(set) var availableVersion: String?
     @Published private(set) var releasePageURL: URL?
     @Published private(set) var dmgURL: URL?
+    @Published private(set) var dmgDigest: String?
+    @Published private(set) var dmgExpectedBytes: Int64?
     @Published private(set) var releaseNotes: String?
     @Published private(set) var lastCheckedAt: Date?
     @Published private(set) var isChecking: Bool = false
@@ -31,58 +27,61 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    /// Invoked once per newly discovered version on automatic background checks
+    /// so `AppDelegate` can post a single macOS user notification.
+    var onNewVersionDiscovered: ((String) -> Void)?
+
     private static let skipWhatsNewKey = "com.ammar.Floew.UpdateChecker.skipWhatsNewBeforeUpdate"
+    private static let lastCheckKey = "com.ammar.Floew.UpdateChecker.lastCheckedAt"
+    private static let etagKey = "com.ammar.Floew.UpdateChecker.releasesETag"
+    private static let etagBundleVersionKey = "com.ammar.Floew.UpdateChecker.releasesETagBundleVersion"
+    private static let notifiedVersionKey = "com.ammar.Floew.UpdateChecker.lastNotifiedVersion"
+
+    /// Full release listing (not `releases/latest`) so hotfix tags cut from an
+    /// older commit still rank by semantic version rather than commit date.
+    private let apiURL = URL(string:
+        "https://api.github.com/repos/AmmarArief/Floew/releases?per_page=30"
+    )!
+
+    private let log = Logger(subsystem: "com.ammar.Floew.app", category: "update-checker")
+
+    nonisolated(unsafe) private var periodicTimer: Timer?
+    nonisolated(unsafe) private var launchWorkItem: DispatchWorkItem?
+    nonisolated(unsafe) private var wakeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
     init() {
-        self.lastCheckedAt = UserDefaults.standard.object(forKey: "com.ammar.Floew.UpdateChecker.lastCheckedAt") as? Date
+        self.lastCheckedAt = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date
         self.skipWhatsNewBeforeUpdate = UserDefaults.standard.bool(forKey: Self.skipWhatsNewKey)
         applyPreviewUpdateIfRequested()
     }
 
-    /// The full release listing, **not** `releases/latest`.
-    ///
-    /// GitHub defines `releases/latest` as the most recent non-prerelease,
-    /// non-draft release sorted by `created_at` — where `created_at` is the
-    /// date of the commit the tag points at, not the publish date. A hotfix
-    /// cut from an older commit therefore sorts *below* the release it
-    /// supersedes, and `releases/latest` hands back the older one. A user on a
-    /// much older build would be offered that, install it, and be offered the
-    /// next one on relaunch: updating one version at a time instead of
-    /// jumping straight to newest.
-    ///
-    /// Listing and picking the highest tag ourselves makes "always offer the
-    /// newest" true by construction. One page of 100 covers Scene's history
-    /// many times over; if it ever overflows, GitHub returns newest-created
-    /// first, so page 1 still holds every recent release.
-    private let apiURL = URL(string:
-        "https://api.github.com/repos/AmmarArief/Floew/releases?per_page=100"
-    )!
-    private let lastCheckKey = "com.ammar.Floew.UpdateChecker.lastCheckedAt"
-    private let minInterval: TimeInterval = 24 * 60 * 60
-
-    private let log = Logger(subsystem: "com.ammar.Floew.app", category: "update-checker")
-
-    private var periodicTimer: Timer?
-    private var wakeObserver: NSObjectProtocol?
-
-    /// Immediate check + recurring hourly checks + wake-from-sleep trigger.
-    /// V0.5.5: the launch-time check now bypasses the 24-hour debounce —
-    /// previously, if Scene had cached `lastCheckedAt` while the user was on
-    /// version N (before N+1 was published) and the user relaunched after
-    /// N+1 shipped but inside the 24-hour window, the check was skipped and
-    /// the user never saw the update menu item until tomorrow. An explicit
-    /// quit + relaunch is a strong user signal that they want fresh state.
-    /// The hourly timer and wake-from-sleep trigger keep the 24h debounce
-    /// (those fire automatically without user intent — protecting the GitHub
-    /// rate limit on long-running instances).
+    /// Starts Vorssaint-style automatic update checking:
+    /// 1. Initial check 5 s after launch
+    /// 2. Hourly repeating timer (with 5 min tolerance for power efficiency)
+    /// 3. Stale check (≥ 15 min) on wake from sleep and app activation
     func startPeriodicChecks() {
-        forceCheck()
+        launchWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.performCheck(manual: false)
+            }
+        }
+        launchWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: item)
 
         periodicTimer?.invalidate()
-        periodicTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(
+            withTimeInterval: UpdatePolicy.hourlyCheckInterval,
+            repeats: true
+        ) { [weak self] _ in
             guard let self else { return }
-            Task { @MainActor in self.checkIfDue() }
+            Task { @MainActor in
+                await self.performCheck(manual: false)
+            }
         }
+        timer.tolerance = 5 * 60
+        periodicTimer = timer
 
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
@@ -93,58 +92,94 @@ final class UpdateChecker: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            Task { @MainActor in self.checkIfDue() }
+            Task { @MainActor in self.checkIfStale() }
+        }
+
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+        }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in self.checkIfStale() }
         }
     }
 
-    /// Bypass the 24-hour debounce. Used by `startPeriodicChecks()` so an
-    /// explicit launch always re-asks GitHub. GitHub's unauthenticated rate
-    /// limit (60 req/hr per IP) leaves plenty of headroom even for users who
-    /// relaunch many times per session.
+    /// Re-checks only when the last check is older than `maxAge` (default 15 min).
+    /// Called when the menu bar popover opens, the app reactivates, or the Mac wakes.
+    func checkIfStale(maxAge: TimeInterval = UpdatePolicy.staleCheckInterval) {
+        guard !isChecking else { return }
+        guard UpdatePolicy.isStale(lastChecked: lastCheckedAt, maxAge: maxAge) else { return }
+        Task { [weak self] in await self?.performCheck(manual: false) }
+    }
+
+    /// Manual user-initiated check ("Check now"): bypasses staleness and ETag cache.
     func forceCheck() {
-        Task { [weak self] in await self?.performCheck() }
+        guard !isChecking else { return }
+        Task { [weak self] in await self?.performCheck(manual: true) }
     }
 
     deinit {
+        launchWorkItem?.cancel()
         periodicTimer?.invalidate()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
-    }
-
-    /// Kick off a non-blocking check. Safe to call on every launch — the
-    /// 24-hour per-device debounce (persisted in `UserDefaults`) keeps us
-    /// well inside GitHub's 60 req/hr unauthenticated rate limit even if
-    /// the user relaunches many times per day.
-    func checkIfDue() {
-        let defaults = UserDefaults.standard
-        if let last = defaults.object(forKey: lastCheckKey) as? Date,
-           Date().timeIntervalSince(last) < minInterval {
-            return
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
         }
-        Task { [weak self] in await self?.performCheck() }
     }
 
-    private func performCheck() async {
+    private func performCheck(manual: Bool) async {
         if applyPreviewUpdateIfRequested() {
             return
         }
+        guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
+
         let now = Date()
-        UserDefaults.standard.set(now, forKey: lastCheckKey)
-        lastCheckedAt = now
+        let defaults = UserDefaults.standard
+        let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+
         do {
             var request = URLRequest(url: apiURL)
-            request.timeoutInterval = 10
+            request.timeoutInterval = 12
+            request.cachePolicy = .reloadIgnoringLocalCacheData
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
-            let releases = try JSONDecoder().decode([Release].self, from: data)
+            request.setValue("Floew/\(bundleVersion.isEmpty ? "1.0" : bundleVersion)", forHTTPHeaderField: "User-Agent")
 
-            // Drafts aren't public and prereleases aren't for the update
-            // channel — a prerelease at the top of the list must not become
-            // everyone's "latest".
+            // Use GitHub ETag on automatic checks so unchanged polls return 304 Not Modified
+            // (0 GitHub rate-limit cost and minimal network traffic).
+            if !manual,
+               defaults.string(forKey: Self.etagBundleVersionKey) == bundleVersion,
+               let savedETag = defaults.string(forKey: Self.etagKey),
+               !savedETag.isEmpty {
+                request.setValue(savedETag, forHTTPHeaderField: "If-None-Match")
+            }
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return }
+
+            defaults.set(now, forKey: Self.lastCheckKey)
+            lastCheckedAt = now
+
+            if http.statusCode == 304 {
+                // Release list unchanged since the last 200 OK for this bundle version.
+                return
+            }
+
+            guard http.statusCode == 200 else { return }
+
+            if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+                defaults.set(etag, forKey: Self.etagKey)
+                defaults.set(bundleVersion, forKey: Self.etagBundleVersionKey)
+            }
+
+            let releases = try JSONDecoder().decode([Release].self, from: data)
             let installable = releases.filter { !$0.draft && !$0.prerelease }
             guard let idx = indexOfHighestVersion(tags: installable.map(\.tagName)) else {
                 clearAvailableUpdate()
@@ -152,28 +187,33 @@ final class UpdateChecker: ObservableObject {
             }
             let release = installable[idx]
 
-            guard let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+            guard !bundleVersion.isEmpty,
                   isVersionTag(release.tagName, newerThan: bundleVersion),
                   let url = URL(string: release.htmlURL)
             else {
-                // Already current (or the bundle version is unreadable).
-                // Clear rather than leave a stale banner pointing at a
-                // version the user has since installed by hand.
                 clearAvailableUpdate()
                 return
             }
 
-            self.availableVersion = Self.normalizeTag(release.tagName)
+            let normalizedVersion = Self.normalizeTag(release.tagName)
+            let dmgAsset = release.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
+
+            self.availableVersion = normalizedVersion
             self.releasePageURL = url
             self.releaseNotes = release.body
-            // First .dmg asset wins. Releases bundling multiple DMGs (e.g.
-            // separate Apple Silicon / Intel slices) would need extra
-            // routing here, but v0.5.3+ ships a single universal DMG.
-            // A release with no DMG leaves this nil and the menu falls back
-            // to opening the release page in the browser.
-            self.dmgURL = release.assets
-                .first(where: { $0.name.lowercased().hasSuffix(".dmg") })
-                .flatMap { URL(string: $0.browserDownloadURL) }
+            self.dmgURL = dmgAsset.flatMap { URL(string: $0.browserDownloadURL) }
+            self.dmgDigest = UpdatePolicy.parseSHA256Digest(dmgAsset?.digest)
+            self.dmgExpectedBytes = dmgAsset?.size
+
+            let lastNotified = defaults.string(forKey: Self.notifiedVersionKey)
+            if UpdatePolicy.shouldPostNotification(
+                forVersion: normalizedVersion,
+                lastNotifiedVersion: lastNotified,
+                manual: manual
+            ) {
+                defaults.set(normalizedVersion, forKey: Self.notifiedVersionKey)
+                onNewVersionDiscovered?(normalizedVersion)
+            }
         } catch {
             log.debug("update check failed: \(String(describing: error), privacy: .public)")
         }
@@ -190,31 +230,25 @@ final class UpdateChecker: ObservableObject {
         self.availableVersion = Self.normalizeTag(preview)
         self.releasePageURL = URL(string: "https://github.com/AmmarArief/Floew/releases")
         self.dmgURL = nil
+        self.dmgDigest = nil
+        self.dmgExpectedBytes = nil
         self.releaseNotes = """
         ## Summary
-        Floew v\(Self.normalizeTag(preview)) introduces a blue menu bar update indicator, a dedicated What's New release preview window, live English / Bahasa Indonesia switching, and instant auto-save across Settings.
-
-        ## Added
-        - Blue menu bar logo highlight and top popover banner whenever a newer Floew release is ready.
-        - Native What's New release notes modal with one-click Download and install.
-        - Live English and Bahasa Indonesia language switcher in Quick Controls and Settings.
-        - Instant auto-save across Fast Launch presets and Window Layouts with zero Save buttons.
-
-        ## Changed
-        - Centered menu bar popover directly below Floew's icon with a native top caret arrow.
-        - Simplified the menu bar popover into 3 clear tabs: Launch, Layouts, and Controls.
+        Floew v\(Self.normalizeTag(preview)) introduces responsive automatic update checks, verified one-click DMG self-updates, and lightweight performance optimizations.
         """
         return true
     }
 
     private static func normalizeTag(_ tag: String) -> String {
-        tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
     }
 
     private func clearAvailableUpdate() {
         availableVersion = nil
         releasePageURL = nil
         dmgURL = nil
+        dmgDigest = nil
+        dmgExpectedBytes = nil
         releaseNotes = nil
     }
 
@@ -238,9 +272,13 @@ final class UpdateChecker: ObservableObject {
     private struct Asset: Decodable {
         let name: String
         let browserDownloadURL: String
+        let size: Int64?
+        let digest: String?
         enum CodingKeys: String, CodingKey {
             case name
             case browserDownloadURL = "browser_download_url"
+            case size
+            case digest
         }
     }
 }

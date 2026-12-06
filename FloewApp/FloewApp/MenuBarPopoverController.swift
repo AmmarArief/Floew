@@ -173,6 +173,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         guard let button = statusItem.button else { return }
         popover.appearance = settingsStore.general.appearance.nsAppearance
         keepAwakeController.refreshEnvironment()
+        updateChecker.checkIfStale()
         // Build the SwiftUI tree on demand; the previous `popoverDidClose`
         // released it so a closed popover holds no hosting view.
         let host = hostingController ?? makeHostingController()
