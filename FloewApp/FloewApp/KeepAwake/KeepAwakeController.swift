@@ -41,8 +41,21 @@ final class KeepAwakeController: KeepAwakeManaging {
     private var countdownTimer: Timer?
     private var lastTickDate: Date?
     private var powerPollTimer: Timer?
+    private var powerPollInterval: TimeInterval?
+    private var powerSourceRunLoopSource: CFRunLoopSource?
     private var pointerNudgeTimer: Timer?
     private var activePointerInterval: Int?
+
+    /// Event-driven power-source callback. Replaces the old always-on 10 s poll
+    /// for plug/unplug detection; `IOPSNotificationCreateRunLoopSource` only
+    /// wakes the app when the power source actually changes.
+    private static let powerSourceChangedCallback: IOPowerSourceCallbackType = { context in
+        guard let context else { return }
+        let controller = Unmanaged<KeepAwakeController>.fromOpaque(context).takeUnretainedValue()
+        MainActor.assumeIsolated {
+            controller.refreshPowerState()
+        }
+    }
 
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
@@ -62,7 +75,7 @@ final class KeepAwakeController: KeepAwakeManaging {
         environment = captureEnvironment(isScreenLocked: false)
         isClosedLidActive = Self.readSystemSleepDisabled()
         registerObservers()
-        startPowerPolling()
+        startPowerSourceObservation()
 
         let config = settingsStore.keepAwake
         if config.activateOnLaunch {
@@ -79,6 +92,8 @@ final class KeepAwakeController: KeepAwakeManaging {
 
         powerPollTimer?.invalidate()
         powerPollTimer = nil
+        powerPollInterval = nil
+        stopPowerSourceObservation()
 
         pointerNudgeTimer?.invalidate()
         pointerNudgeTimer = nil
@@ -188,6 +203,13 @@ final class KeepAwakeController: KeepAwakeManaging {
         syncAll()
     }
 
+    /// Re-reads the hardware environment on demand. Called when the popover or
+    /// Settings becomes visible so the battery readout is never a poll interval
+    /// stale, which lets the idle poll stay slow.
+    func refreshEnvironment() {
+        refreshPowerState()
+    }
+
     private func handleEnvironmentChanged() {
         let config = settingsStore.keepAwake
         let hitLowBattery = KeepAwakeEngine.shouldStopForLowBattery(config: config, environment: environment)
@@ -205,16 +227,19 @@ final class KeepAwakeController: KeepAwakeManaging {
     }
 
     private func syncAll() {
-        isActive = state.isActive
-        isPausedForLock = state.isPausedForLock
-        activeDuration = state.activeDuration
-        activationReason = state.activationReason
-        remainingSeconds = state.remainingSeconds
-        totalSeconds = state.totalSeconds
+        // Publish only real changes: every assignment to a `@Published` property
+        // schedules SwiftUI invalidation, and the countdown ticks once a second.
+        if isActive != state.isActive { isActive = state.isActive }
+        if isPausedForLock != state.isPausedForLock { isPausedForLock = state.isPausedForLock }
+        if activeDuration != state.activeDuration { activeDuration = state.activeDuration }
+        if activationReason != state.activationReason { activationReason = state.activationReason }
+        if remainingSeconds != state.remainingSeconds { remainingSeconds = state.remainingSeconds }
+        if totalSeconds != state.totalSeconds { totalSeconds = state.totalSeconds }
 
         syncSleepAssertion()
         syncCountdownTimer()
         syncPointerNudgeTimer()
+        syncPowerPollTimer()
     }
 
     private func syncSleepAssertion() {
@@ -281,10 +306,12 @@ final class KeepAwakeController: KeepAwakeManaging {
         guard countdownTimer == nil else { return }
         lastTickDate = Date()
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            // Timer fires on the main run loop: no hop, no Task per tick.
+            MainActor.assumeIsolated {
                 self?.handleCountdownTick()
             }
         }
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         countdownTimer = timer
     }
@@ -316,7 +343,7 @@ final class KeepAwakeController: KeepAwakeManaging {
         pointerNudgeTimer?.invalidate()
         activePointerInterval = interval
         let timer = Timer(timeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.performSubtlePointerNudge()
             }
         }
@@ -415,13 +442,41 @@ final class KeepAwakeController: KeepAwakeManaging {
         distributedObservers.append(contentsOf: [lockToken, unlockToken])
     }
 
-    private func startPowerPolling() {
+    private func startPowerSourceObservation() {
+        guard powerSourceRunLoopSource == nil else { return }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        guard let source = IOPSNotificationCreateRunLoopSource(
+            Self.powerSourceChangedCallback,
+            context
+        )?.takeRetainedValue() else { return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        powerSourceRunLoopSource = source
+    }
+
+    private func stopPowerSourceObservation() {
+        guard let source = powerSourceRunLoopSource else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        powerSourceRunLoopSource = nil
+    }
+
+    /// Battery percentage is the only environment value that changes without a
+    /// notification, so it is polled — fast only while a low-battery cutoff is
+    /// armed on a running session, slowly otherwise (a 60 s heartbeat keeps the
+    /// battery reading in the popover/settings UI fresh). Plug/unplug and
+    /// capacity events arrive through `powerSourceRunLoopSource` instead.
+    private func syncPowerPollTimer() {
+        let needsFastBatteryWatch = state.isActive && settingsStore.keepAwake.lowBatteryCutoffPercent != nil
+        let desiredInterval: TimeInterval = needsFastBatteryWatch ? 15 : 60
+        if powerPollTimer != nil, powerPollInterval == desiredInterval { return }
+
         powerPollTimer?.invalidate()
-        let timer = Timer(timeInterval: 10.0, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        powerPollInterval = desiredInterval
+        let timer = Timer(timeInterval: desiredInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
                 self?.refreshPowerState()
             }
         }
+        timer.tolerance = desiredInterval / 5
         RunLoop.main.add(timer, forMode: .common)
         powerPollTimer = timer
     }

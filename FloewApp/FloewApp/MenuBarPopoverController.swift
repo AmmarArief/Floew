@@ -8,19 +8,57 @@ import SwiftUI
 /// Replaces SwiftUI `MenuBarExtra(.window)` so macOS anchors the popover
 /// centered directly beneath Floew's menu bar icon with the native top caret
 /// arrow pointing at the status button.
+///
+/// The SwiftUI hierarchy and its Metal-backed hosting view are created on the
+/// first `open()` and released again in `popoverDidClose`, so a closed popover
+/// costs no layer tree, no backing store and no SwiftUI observation graph.
 @MainActor
 final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let popover: NSPopover
+    private let appDelegate: AppDelegate
+    private let coordinator: Coordinator
+    private let workspaceStore: WorkspaceStoreViewModel
+    private let layoutStore: LayoutStoreViewModel
     private let settingsStore: SettingsStoreViewModel
     private let keepAwakeController: KeepAwakeController
+    private let starPrompt: StarPromptTracker
+    private let updateChecker: UpdateChecker
+    private let updateInstaller: UpdateInstaller
+
+    private var hostingController: NSHostingController<AnyView>?
     private var statusIconCancellables = Set<AnyCancellable>()
     nonisolated(unsafe) private var globalClickMonitor: Any?
     nonisolated(unsafe) private var localKeyMonitor: Any?
 
+    private var lastPresentation: StatusPresentation?
+    private var cachedBaseImages: [KeepAwakeIconStyle: NSImage] = [:]
+    private var cachedTintedImages: [TintedImageKey: NSImage] = [:]
+
     private static let updateRed = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1.0)
     private static let floewIconSize = NSSize(width: 26, height: 18)
     private static let symbolIconSize = NSSize(width: 18, height: 18)
+
+    /// Everything that decides how the status item looks. Recomputed on each
+    /// publisher event and compared, so unchanged state never re-rasterizes
+    /// the icon or rewrites the button title.
+    private struct StatusPresentation: Equatable {
+        let badgeText: String?
+        let style: KeepAwakeIconStyle
+        let tint: NSColor?
+        let toolTip: String
+        let squareLength: Bool
+    }
+
+    private struct TintedImageKey: Hashable {
+        let style: KeepAwakeIconStyle
+        let redComponent: Double
+        let greenComponent: Double
+        let blueComponent: Double
+        let alphaComponent: Double
+        let width: Double
+        let height: Double
+    }
 
     init(
         appDelegate: AppDelegate,
@@ -35,36 +73,20 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     ) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
+        self.appDelegate = appDelegate
+        self.coordinator = coordinator
+        self.workspaceStore = workspaceStore
+        self.layoutStore = layoutStore
         self.settingsStore = settingsStore
         self.keepAwakeController = keepAwakeController
+        self.starPrompt = starPrompt
+        self.updateChecker = updateChecker
+        self.updateInstaller = updateInstaller
         super.init()
 
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-
-        let contentView = MenuBarContentView(
-            coordinator: coordinator,
-            updateChecker: updateChecker,
-            updateInstaller: updateInstaller,
-            workspaceStore: workspaceStore,
-            layoutStore: layoutStore,
-            settingsStore: settingsStore,
-            keepAwakeController: keepAwakeController,
-            starPrompt: starPrompt,
-            onClose: { [weak self] in
-                self?.close()
-            }
-        )
-        .environmentObject(coordinator)
-        .environmentObject(appDelegate)
-        .environmentObject(keepAwakeController)
-        .environmentObject(updateChecker)
-        .environmentObject(updateInstaller)
-
-        let hostingController = NSHostingController(rootView: contentView)
-        hostingController.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = hostingController
 
         if let button = statusItem.button {
             button.target = self
@@ -75,12 +97,12 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             button.setAccessibilityTitle("Floew")
         }
 
-        let refreshStatus: @MainActor () -> Void = { [weak self, weak coordinator, weak updateChecker, weak updateInstaller] in
-            guard let self, let coordinator, let updateChecker, let updateInstaller else { return }
+        let refreshStatus: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
             self.updateStatusIcon(
-                freeMode: coordinator.freeMode,
-                availableVersion: updateChecker.availableVersion,
-                isInstalling: updateInstaller.isInstalling
+                freeMode: self.coordinator.freeMode,
+                availableVersion: self.updateChecker.availableVersion,
+                isInstalling: self.updateInstaller.isInstalling
             )
         }
 
@@ -150,15 +172,19 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     func open() {
         guard let button = statusItem.button else { return }
         popover.appearance = settingsStore.general.appearance.nsAppearance
+        keepAwakeController.refreshEnvironment()
+        // Build the SwiftUI tree on demand; the previous `popoverDidClose`
+        // released it so a closed popover holds no hosting view.
+        let host = hostingController ?? makeHostingController()
+        hostingController = host
+        popover.contentViewController = host
         // Refresh preferred size before presenting so the first frame matches content.
-        if let hostingView = popover.contentViewController?.view {
-            let fitting = hostingView.fittingSize
-            if fitting.width > 0, fitting.height > 0 {
-                popover.contentSize = fitting
-            }
+        let fitting = host.view.fittingSize
+        if fitting.width > 0, fitting.height > 0 {
+            popover.contentSize = fitting
         }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        host.view.window?.makeKey()
         installDismissMonitors()
     }
 
@@ -171,9 +197,42 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         removeDismissMonitors()
+        // A queued close notification can land after a fresh `open()`; only
+        // tear down when the popover really is closed.
+        guard !popover.isShown else { return }
+        // Drop the hosting view, its SwiftUI graph, environment subscriptions
+        // and the layer backing store until the popover is opened again.
+        popover.contentViewController = nil
+        hostingController = nil
     }
 
     // MARK: - Private
+
+    private func makeHostingController() -> NSHostingController<AnyView> {
+        let content = AnyView(
+            MenuBarContentView(
+                coordinator: coordinator,
+                updateChecker: updateChecker,
+                updateInstaller: updateInstaller,
+                workspaceStore: workspaceStore,
+                layoutStore: layoutStore,
+                settingsStore: settingsStore,
+                keepAwakeController: keepAwakeController,
+                starPrompt: starPrompt,
+                onClose: { [weak self] in
+                    self?.close()
+                }
+            )
+            .environmentObject(coordinator)
+            .environmentObject(appDelegate)
+            .environmentObject(keepAwakeController)
+            .environmentObject(updateChecker)
+            .environmentObject(updateInstaller)
+        )
+        let hostingController = NSHostingController(rootView: content)
+        hostingController.sizingOptions = [.preferredContentSize]
+        return hostingController
+    }
 
     private func updateStatusIcon(freeMode: Bool, availableVersion: String?, isInstalling: Bool) {
         guard let button = statusItem.button else { return }
@@ -181,79 +240,102 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let keepAwakeConfig = settingsStore.keepAwake
         let keepAwakeRunning = keepAwakeController.isActive && !keepAwakeController.isPausedForLock
         let badgeText = keepAwakeConfig.showRemainingTimeInMenuBar ? keepAwakeController.menuBarBadgeText : nil
+        let hasBadge = !(badgeText?.isEmpty ?? true)
 
-        let hasBadge: Bool
-        if let badgeText, !badgeText.isEmpty {
+        let style: KeepAwakeIconStyle
+        let tint: NSColor?
+        let toolTip: String
+        if let version = availableVersion, !isInstalling {
+            style = .floew
+            tint = Self.updateRed
+            toolTip = "Floew — Update v\(version) available"
+        } else if keepAwakeRunning {
+            style = keepAwakeConfig.activeIconStyle
+            let rgb = keepAwakeConfig.activeIconColor.rgb
+            tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
+            if let badge = keepAwakeController.menuBarBadgeText {
+                toolTip = "Floew — Keep Awake (\(badge))"
+            } else {
+                toolTip = "Floew — Keep Awake"
+            }
+        } else {
+            style = .floew
+            tint = nil
+            if isInstalling {
+                toolTip = "Floew — Updating…"
+            } else {
+                toolTip = freeMode ? "Floew — Layouts paused" : "Floew"
+            }
+        }
+
+        let presentation = StatusPresentation(
+            badgeText: hasBadge ? badgeText : nil,
+            style: style,
+            tint: tint,
+            toolTip: toolTip,
+            squareLength: !(hasBadge || style == .floew)
+        )
+        guard presentation != lastPresentation else { return }
+        lastPresentation = presentation
+
+        if let badge = presentation.badgeText {
             let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
             button.attributedTitle = NSAttributedString(
-                string: " \(badgeText)",
+                string: " \(badge)",
                 attributes: [.font: font]
             )
             button.imagePosition = .imageLeading
-            hasBadge = true
         } else {
             button.attributedTitle = NSAttributedString(string: "")
             button.title = ""
             button.imagePosition = .imageOnly
-            hasBadge = false
         }
 
-        let activeStyle: KeepAwakeIconStyle
-        if availableVersion != nil, !isInstalling {
-            activeStyle = .floew
-        } else if keepAwakeRunning {
-            activeStyle = keepAwakeConfig.activeIconStyle
-        } else {
-            activeStyle = .floew
-        }
+        let targetSize = (style == .floew) ? Self.floewIconSize : Self.symbolIconSize
+        statusItem.length = presentation.squareLength ? NSStatusItem.squareLength : NSStatusItem.variableLength
 
-        let targetSize = (activeStyle == .floew) ? Self.floewIconSize : Self.symbolIconSize
-        statusItem.length = (hasBadge || activeStyle == .floew)
-            ? NSStatusItem.variableLength
-            : NSStatusItem.squareLength
-
-        if let version = availableVersion, !isInstalling {
-            let source = statusBaseImage(style: .floew)
-            if let source {
-                button.image = tintedStatusImage(source, size: targetSize, color: Self.updateRed)
-            }
-            button.toolTip = "Floew — Update v\(version) available"
-        } else if keepAwakeRunning {
-            let source = statusBaseImage(style: activeStyle)
-            let rgb = keepAwakeConfig.activeIconColor.rgb
-            let tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
-            if let source {
-                button.image = tintedStatusImage(source, size: targetSize, color: tint)
-            }
-            if let badge = keepAwakeController.menuBarBadgeText {
-                button.toolTip = "Floew — Keep Awake (\(badge))"
-            } else {
-                button.toolTip = "Floew — Keep Awake"
+        if let tint {
+            if let tinted = tintedStatusImage(style: style, tint: tint, size: targetSize) {
+                button.image = tinted
             }
         } else if let source = statusBaseImage(style: .floew) {
             let copy = source.copy() as? NSImage ?? source
             copy.size = targetSize
             copy.isTemplate = true
             button.image = copy
-            if isInstalling {
-                button.toolTip = "Floew — Updating…"
-            } else {
-                button.toolTip = freeMode ? "Floew — Layouts paused" : "Floew"
-            }
         }
+
+        button.toolTip = presentation.toolTip
     }
 
     private func statusBaseImage(style: KeepAwakeIconStyle) -> NSImage? {
+        if let cached = cachedBaseImages[style] { return cached }
+        let image: NSImage?
         if let symbolName = style.symbolName,
            let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Floew Keep Awake") {
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-            return symbol.withSymbolConfiguration(config) ?? symbol
+            image = symbol.withSymbolConfiguration(config) ?? symbol
+        } else {
+            image = NSImage(named: "MenuBarIcon")
+                ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Floew")
         }
-        return NSImage(named: "MenuBarIcon")
-            ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Floew")
+        if let image { cachedBaseImages[style] = image }
+        return image
     }
 
-    private func tintedStatusImage(_ source: NSImage, size: NSSize, color: NSColor) -> NSImage {
+    private func tintedStatusImage(style: KeepAwakeIconStyle, tint: NSColor, size: NSSize) -> NSImage? {
+        guard let source = statusBaseImage(style: style) else { return nil }
+        let color = tint.usingColorSpace(.sRGB) ?? tint
+        let key = TintedImageKey(
+            style: style,
+            redComponent: Double(color.redComponent),
+            greenComponent: Double(color.greenComponent),
+            blueComponent: Double(color.blueComponent),
+            alphaComponent: Double(color.alphaComponent),
+            width: Double(size.width),
+            height: Double(size.height)
+        )
+        if let cached = cachedTintedImages[key] { return cached }
         let tinted = NSImage(size: size, flipped: false) { rect in
             source.draw(in: rect)
             color.set()
@@ -261,6 +343,9 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             return true
         }
         tinted.isTemplate = false
+        // Bounded by the handful of styles/sizes actually used; keeping the
+        // bitmaps alive avoids re-rasterizing on every status change.
+        cachedTintedImages[key] = tinted
         return tinted
     }
 

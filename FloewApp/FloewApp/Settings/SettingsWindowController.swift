@@ -16,8 +16,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let keepAwakeController: KeepAwakeController
     private let launchAtLogin: LaunchAtLoginController
     private let updateChecker: UpdateChecker
-    private let navigation = SettingsNavigation()
+    private let navigation: SettingsNavigation
     private var appearanceCancellable: AnyCancellable?
+    /// Rebuilds the SwiftUI host on demand. The host is dropped when the window
+    /// closes (see `windowWillClose`) so a closed Settings window keeps no view
+    /// tree, no `NSVisualEffectView` backing store and no layer memory.
+    private var makeContent: () -> NSViewController
 
     init(
         coordinator: Coordinator,
@@ -39,28 +43,34 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.keepAwakeController = keepAwakeController
         self.launchAtLogin = launchAtLogin
         self.updateChecker = updateChecker
-        let host = NSHostingController(
-            rootView: SettingsRoot(
-                navigation: navigation,
-                calendarPermissionRequester: calendarPermissionRequester,
-                reopenWelcome: reopenWelcome,
-                openUpdateModal: openUpdateModal,
-                exportDiagnostics: exportDiagnostics
+        let navigation = SettingsNavigation()
+        self.navigation = navigation
+        self.makeContent = {
+            let host = NSHostingController(
+                rootView: SettingsRoot(
+                    navigation: navigation,
+                    calendarPermissionRequester: calendarPermissionRequester,
+                    reopenWelcome: reopenWelcome,
+                    openUpdateModal: openUpdateModal,
+                    exportDiagnostics: exportDiagnostics
+                )
+                    .modifier(WindowBackdrop())
+                    .environmentObject(coordinator)
+                    .environmentObject(layoutVM)
+                    .environmentObject(settingsVM)
+                    .environmentObject(workspaceVM)
+                    .environmentObject(keepAwakeController)
+                    .environmentObject(launchAtLogin)
+                    .environmentObject(updateChecker)
             )
-                .modifier(WindowBackdrop())
-                .environmentObject(coordinator)
-                .environmentObject(layoutVM)
-                .environmentObject(settingsVM)
-                .environmentObject(workspaceVM)
-                .environmentObject(keepAwakeController)
-                .environmentObject(launchAtLogin)
-                .environmentObject(updateChecker)
-        )
-        // AppKit owns this resizable window's frame (`setContentSize` / `minSize`).
-        // Disabling SwiftUI->NSWindow intrinsic sizing constraints prevents a
-        // macOS 26 Tahoe `_postWindowNeedsUpdateConstraints` display-cycle crash
-        // when live text lengths change (e.g. switching English <-> Indonesian).
-        host.sizingOptions = []
+            // AppKit owns this resizable window's frame (`setContentSize` / `minSize`).
+            // Disabling SwiftUI->NSWindow intrinsic sizing constraints prevents a
+            // macOS 26 Tahoe `_postWindowNeedsUpdateConstraints` display-cycle crash
+            // when live text lengths change (e.g. switching English <-> Indonesian).
+            host.sizingOptions = []
+            return host
+        }
+        let host = self.makeContent()
         // The hosting controller MUST be the window's root `contentViewController`.
         // `NSHostingController` only bridges its SwiftUI `.toolbar` content into
         // `view.window.toolbar` when it owns the window's content; as a *child*
@@ -103,6 +113,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if let tab {
             navigation.selectedTab = tab
         }
+        reattachContentIfNeeded()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
@@ -113,6 +124,28 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Teardown happens after the close finishes; doing it inside
+        // `windowWillClose` would detach the view the window is still using.
+        Task { @MainActor [weak self] in
+            self?.detachContentIfClosed()
+        }
+    }
+
+    // MARK: - Content lifecycle
+
+    private func reattachContentIfNeeded() {
+        guard let window, window.contentViewController == nil else { return }
+        let frame = window.frame
+        window.contentViewController = makeContent()
+        // `contentViewController` re-lays out the content view; restore the
+        // user's window frame so reopening never resizes or jumps.
+        window.setFrame(frame, display: false)
+    }
+
+    private func detachContentIfClosed() {
+        guard let window, !window.isVisible, window.contentViewController != nil else { return }
+        window.toolbar = nil
+        window.contentViewController = nil
     }
 }
 
