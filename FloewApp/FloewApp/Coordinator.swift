@@ -46,7 +46,7 @@ final class Coordinator: ObservableObject {
 
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "coordinator")
     private let hotkeyManager = HotkeyManager()
-    private let onboarding = OnboardingWindowController()
+    private lazy var onboarding = OnboardingWindowController(settingsStore: settingsStore)
     private(set) var notification: NotificationHelper?
     private var permissionPoll: Timer?
     private let onPermissionChange: (Bool) -> Void
