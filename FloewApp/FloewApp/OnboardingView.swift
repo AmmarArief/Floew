@@ -268,6 +268,11 @@ struct OnboardingView: View {
                     systemImage: "arrow.clockwise"
                 ) {
                     onGrant()
+                    if !AXPermission.forceRecheck() {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            showTroubleshooting = true
+                        }
+                    }
                 }
 
                 Spacer()

@@ -138,8 +138,8 @@ swift test
 # Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
-# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.1.3.dmg)
-./scripts/build-dmg.sh 1.1.3
+# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.1.4.dmg)
+./scripts/build-dmg.sh 1.1.4
 
 # Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py

@@ -98,7 +98,7 @@ final class UpdateInstaller: ObservableObject {
 
             phase = .installing
             statusMessage = String(localized: "update.installer.installing")
-            try launchHelperScript(dmgPath: dmgPath)
+            try launchHelperScript(dmgPath: dmgPath, isAdHoc: currentTeamID == nil)
 
             // Helper waits for our PID — quit Floew now so the helper can
             // proceed with the file replacement.
@@ -306,7 +306,7 @@ final class UpdateInstaller: ObservableObject {
 
     // MARK: - Helper script
 
-    private func launchHelperScript(dmgPath: URL) throws {
+    private func launchHelperScript(dmgPath: URL, isAdHoc: Bool) throws {
         let appPID = ProcessInfo.processInfo.processIdentifier
         let appPath = Bundle.main.bundleURL.path
         let expectedBundleID = Bundle.main.bundleIdentifier ?? "com.ammar.Floew"
@@ -321,6 +321,7 @@ final class UpdateInstaller: ObservableObject {
         APP_PID=\(appPID)
         APP_DEST=\(escapeShell(appPath))
         EXPECTED_BUNDLE_ID=\(escapeShell(expectedBundleID))
+        IS_ADHOC=\(isAdHoc ? "1" : "0")
         LOG=\(escapeShell(logPath))
 
         exec >>"$LOG" 2>&1
@@ -391,6 +392,12 @@ final class UpdateInstaller: ObservableObject {
 
         echo "Install complete. Launching new Floew…"
         /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister -f "$APP_DEST" 2>/dev/null || true
+        if [ "$IS_ADHOC" = "1" ]; then
+            # Ad-hoc binaries get a new cdhash on each release, leaving a stale ON
+            # switch in Accessibility that rejects the updated binary. Resetting
+            # the stale TCC entry before relaunch makes re-granting work on first try.
+            tccutil reset Accessibility "$EXPECTED_BUNDLE_ID" 2>/dev/null || true
+        fi
         open -n "$APP_DEST"
 
         # Self-destruct

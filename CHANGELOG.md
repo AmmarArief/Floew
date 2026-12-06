@@ -2,6 +2,12 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.4] - 2026-12-06
+
+### Fixed
+- Automatically reset stale macOS Accessibility TCC entries after ad-hoc self-updates (`tccutil reset Accessibility`) before relaunching, preventing the confusing "switch already ON in System Settings but Check again fails" state (Developer ID builds remain untouched).
+- Automatically expand the one-click **Reset & Reopen Floew** troubleshooting card in the Accessibility window whenever **Check again** still detects missing permission.
+
 ## [1.1.3] - 2026-12-06
 
 ### Fixed
