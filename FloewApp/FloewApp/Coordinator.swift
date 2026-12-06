@@ -453,6 +453,16 @@ final class Coordinator: ObservableObject {
             await applyWorkspace(id: resolved, force: force)
             return .ok
 
+        case .stopAndSaveWorkspace(let id):
+            guard let resolved = resolveWorkspaceID(id) else { return workspaceNotFound(id) }
+            await stopAndSaveWorkspace(id: resolved)
+            return .ok
+
+        case .captureWorkspacePositions(let id):
+            guard let resolved = resolveWorkspaceID(id) else { return workspaceNotFound(id) }
+            _ = captureWorkspaceWindowPositions(id: resolved)
+            return .ok
+
         case .listWorkspaces:
             let names = workspaceStore?.workspaces.map(\.name).sorted() ?? []
             return .okWithValue(names)
@@ -464,6 +474,27 @@ final class Coordinator: ObservableObject {
         case .setFreeMode(let enabled):
             freeMode = enabled
             return .ok
+        }
+    }
+
+    /// Maps a workspace identifier to its stored ID, or `nil` when no preset
+    /// matches. Shared by the window-position memory commands.
+    private func resolveWorkspaceID(_ id: WorkspaceIdentifier) -> UUID? {
+        guard let store = workspaceStore else { return nil }
+        switch id {
+        case .uuid(let uuid):
+            return store.workspaces.contains(where: { $0.id == uuid }) ? uuid : nil
+        case .name(let name):
+            return store.workspaces
+                .first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?
+                .id
+        }
+    }
+
+    private func workspaceNotFound(_ id: WorkspaceIdentifier) -> AutomationOutcome {
+        switch id {
+        case .uuid(let uuid): return .notFoundWorkspace(uuid.uuidString)
+        case .name(let name): return .notFoundWorkspace(name)
         }
     }
 
