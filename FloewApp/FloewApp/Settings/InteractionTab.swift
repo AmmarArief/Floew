@@ -5,17 +5,47 @@ struct InteractionTab: View {
     @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @State private var previewToggle: Bool = false
 
+    private var lang: AppLanguage { settingsVM.language }
+
     var body: some View {
         SettingsScrollPage {
+            // MARK: Language
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Language", id: "Bahasa"))
+
+                SettingsCard {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(lang.t("App display language", id: "Bahasa tampilan aplikasi"))
+                                .font(.system(size: 13, weight: .medium))
+                            Text(lang.t(
+                                "Default is English. Changes apply right away across the menu bar and Settings.",
+                                id: "Default adalah Inggris. Perubahan langsung berlaku di menu bar dan Pengaturan."
+                            ))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 10)
+                        LanguageSegmentedControl(selection: lang, style: .full) { selected in
+                            settingsVM.setLanguage(selected)
+                        }
+                    }
+                }
+            }
+
             // MARK: Animation
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Animation")
+                SettingsSectionHeading(lang.t("Animation", id: "Animasi"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsToggleRow(
-                            title: "Smooth window animations",
-                            subtitle: "Glide windows smoothly into their target slots when applying layouts.",
+                            title: lang.t("Smooth window animations", id: "Animasi jendela halus"),
+                            subtitle: lang.t(
+                                "Glide windows smoothly into their target slots when applying layouts.",
+                                id: "Gerakkan jendela secara halus ke slot tujuan saat menerapkan layout."
+                            ),
                             isOn: enabledBinding
                         )
 
@@ -23,7 +53,7 @@ struct InteractionTab: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("Duration")
+                                Text(lang.t("Duration", id: "Durasi"))
                                     .font(.system(size: 13, weight: .medium))
                                 Spacer()
                                 Text("\(settingsVM.animation.durationMs) ms")
@@ -68,9 +98,12 @@ struct InteractionTab: View {
 
                         HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Easing curve")
+                                Text(lang.t("Easing curve", id: "Kurva gerak"))
                                     .font(.system(size: 13, weight: .medium))
-                                Text("Controls acceleration and settle feel.")
+                                Text(lang.t(
+                                    "Controls acceleration and settle feel.",
+                                    id: "Mengatur rasa percepatan dan berhentinya animasi."
+                                ))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -115,13 +148,16 @@ struct InteractionTab: View {
 
             // MARK: Drag-to-Swap
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Drag-to-Swap & Seam Resize")
+                SettingsSectionHeading(lang.t("Drag-to-Swap & Seam Resize", id: "Geser untuk Tukar & Ubah Ukuran"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsToggleRow(
-                            title: "Enable drag-to-swap",
-                            subtitle: "Drag a tiled window onto another slot to swap positions, or pull a shared edge to resize neighbors. Hold ⌥ while dragging to temporarily bypass.",
+                            title: lang.t("Enable drag-to-swap", id: "Aktifkan geser untuk tukar posisi"),
+                            subtitle: lang.t(
+                                "Drag a tiled window onto another slot to swap positions, or pull a shared edge to resize neighbors. Hold ⌥ while dragging to temporarily bypass.",
+                                id: "Tarik satu jendela ke slot lain untuk menukar posisi, atau tarik garis batas di tengah untuk mengubah ukuran. Tahan ⌥ saat menggeser untuk menonaktifkan sementara."
+                            ),
                             isOn: dragSwapEnabledBinding
                         )
 
@@ -129,7 +165,7 @@ struct InteractionTab: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("Drag distance threshold")
+                                Text(lang.t("Drag distance threshold", id: "Ambang jarak geser"))
                                     .font(.system(size: 13, weight: .medium))
                                 Spacer()
                                 Text("\(Int(settingsVM.dragSwap.distanceThresholdPt)) pt")
@@ -150,12 +186,15 @@ struct InteractionTab: View {
 
             // MARK: Dock Space
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Dock Space")
+                SettingsSectionHeading(lang.t("Dock Space", id: "Ruang Dock"))
 
                 SettingsCard {
                     SettingsToggleRow(
-                        title: "Reserve Dock space on every display",
-                        subtitle: "Off by default so displays without the Dock use full height. Turn on to keep a Dock-sized strip free on every display so the Dock never covers windows when it moves screens.",
+                        title: lang.t("Reserve Dock space on every display", id: "Sisakan ruang Dock di semua layar"),
+                        subtitle: lang.t(
+                            "Off by default so displays without the Dock use full height. Turn on to keep a Dock-sized strip free on every display so the Dock never covers windows when it moves screens.",
+                            id: "Mati secara default agar layar tanpa Dock memakai tinggi penuh. Aktifkan untuk menyisakan jarak di bawah semua layar supaya Dock tidak menutupi jendela."
+                        ),
                         isOn: dockReserveBinding
                     )
                 }
@@ -166,11 +205,11 @@ struct InteractionTab: View {
     private var previewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Motion preview")
+                Text(lang.t("Motion preview", id: "Pratinjau gerak"))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                SettingsPillButton(title: "Run preview", systemImage: "play.fill") {
+                SettingsPillButton(title: lang.t("Run preview", id: "Coba animasi"), systemImage: "play.fill") {
                     previewToggle.toggle()
                 }
             }

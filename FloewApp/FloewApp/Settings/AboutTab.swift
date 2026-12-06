@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import FloewCore
 
 /// Settings → About tab (hero identity card, update status, and diagnostics).
 struct AboutTab: View {
@@ -12,6 +13,8 @@ struct AboutTab: View {
 
     @State private var exporting = false
     @State private var showDisableConfirm = false
+
+    private var lang: AppLanguage { settingsVM.language }
 
     private var appVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
@@ -35,12 +38,15 @@ struct AboutTab: View {
                     VStack(spacing: 4) {
                         Text("Floew")
                             .font(.system(size: 20, weight: .bold))
-                        Text("Version \(appVersion)")
+                        Text("\(lang.t("Version", id: "Versi")) \(appVersion)")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     }
 
-                    Text("A utility hub for your Mac.\nFast Launch presets, window layouts, global shortcuts, and auto-triggers — right in the menu bar.")
+                    Text(lang.t(
+                        "A utility hub for your Mac.\nFast Launch presets, window layouts, global shortcuts, and quick controls — right in the menu bar.",
+                        id: "Hub utilitas untuk Mac kamu.\nPreset Fast Launch, tata letak jendela, pintasan global, dan kontrol cepat — langsung dari menu bar."
+                    ))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -48,16 +54,16 @@ struct AboutTab: View {
                         .padding(.top, 2)
 
                     HStack(spacing: 10) {
-                        SettingsPillButton(title: "Review welcome") {
+                        SettingsPillButton(title: lang.t("Review welcome", id: "Lihat sambutan")) {
                             reopenWelcome()
                         }
-                        SettingsPillButton(title: "What's new") {
+                        SettingsPillButton(title: lang.t("What's new", id: "Yang baru")) {
                             openWhatsNew()
                         }
                         Button {
                             NSWorkspace.shared.open(Self.repoURL)
                         } label: {
-                            Text("View on GitHub")
+                            Text(lang.t("View on GitHub", id: "Lihat di GitHub"))
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(Color(red: 0.35, green: 0.66, blue: 1.0))
                                 .padding(.horizontal, 6)
@@ -77,7 +83,7 @@ struct AboutTab: View {
 
             // MARK: Updates Card
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Updates")
+                SettingsSectionHeading(lang.t("Updates", id: "Pembaruan"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -86,11 +92,11 @@ struct AboutTab: View {
                                 Image(systemName: "arrow.down.circle.fill")
                                     .font(.system(size: 14))
                                     .foregroundStyle(SettingsTheme.accentBlue)
-                                Text("Floew v\(available) is available.")
+                                Text(lang.t("Floew v\(available) is available.", id: "Floew v\(available) tersedia."))
                                     .font(.system(size: 13, weight: .medium))
                                 Spacer()
                                 if let url = updateChecker.releasePageURL {
-                                    SettingsPillButton(title: "Open Release") {
+                                    SettingsPillButton(title: lang.t("Open Release", id: "Buka Rilis")) {
                                         NSWorkspace.shared.open(url)
                                     }
                                 }
@@ -98,7 +104,7 @@ struct AboutTab: View {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 14))
                                     .foregroundStyle(.green)
-                                Text("You're on the latest version.")
+                                Text(lang.t("You're on the latest version.", id: "Kamu memakai versi terbaru."))
                                     .font(.system(size: 13, weight: .medium))
                                 Spacer()
                             }
@@ -106,7 +112,9 @@ struct AboutTab: View {
 
                         HStack(spacing: 10) {
                             SettingsPillButton(
-                                title: updateChecker.isChecking ? "Checking…" : "Check now",
+                                title: updateChecker.isChecking
+                                    ? lang.t("Checking…", id: "Memeriksa…")
+                                    : lang.t("Check now", id: "Periksa sekarang"),
                                 isDisabled: updateChecker.isChecking
                             ) {
                                 updateChecker.forceCheck()
@@ -118,7 +126,7 @@ struct AboutTab: View {
                         }
 
                         if let lastChecked = updateChecker.lastCheckedAt {
-                            Text("Last checked: \(formattedCheckDate(lastChecked))")
+                            Text("\(lang.t("Last checked:", id: "Terakhir diperiksa:")) \(formattedCheckDate(lastChecked))")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.tertiary)
                         }
@@ -128,13 +136,16 @@ struct AboutTab: View {
 
             // MARK: Diagnostics Card
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Diagnostics")
+                SettingsSectionHeading(lang.t("Diagnostics", id: "Diagnostik"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
                         SettingsToggleRow(
-                            title: "Local diagnostic log",
-                            subtitle: "Records anonymized layout and trigger events locally so you can attach a sanitized zip to bug reports. Zero telemetry leaves your Mac automatically.",
+                            title: lang.t("Local diagnostic log", id: "Log diagnostik lokal"),
+                            subtitle: lang.t(
+                                "Records anonymized layout and trigger events locally so you can attach a sanitized zip to bug reports. Zero telemetry leaves your Mac automatically.",
+                                id: "Mencatat aktivitas layout dan trigger secara anonim di lokal agar bisa dilampirkan saat lapor bug. Tidak ada data yang dikirim otomatis."
+                            ),
                             isOn: Binding(
                                 get: { settingsVM.diagnosticsEnabled },
                                 set: { newValue in
@@ -151,7 +162,9 @@ struct AboutTab: View {
 
                         HStack {
                             SettingsPillButton(
-                                title: exporting ? "Exporting…" : "Export diagnostics…",
+                                title: exporting
+                                    ? lang.t("Exporting…", id: "Mengekspor…")
+                                    : lang.t("Export diagnostics…", id: "Ekspor diagnostik…"),
                                 systemImage: "square.and.arrow.up",
                                 isDisabled: exporting || !settingsVM.diagnosticsEnabled
                             ) {
@@ -169,15 +182,18 @@ struct AboutTab: View {
             }
         }
         .confirmationDialog(
-            "Disable diagnostic logging?",
+            lang.t("Disable diagnostic logging?", id: "Matikan log diagnostik?"),
             isPresented: $showDisableConfirm
         ) {
-            Button("Disable and clear logs", role: .destructive) {
+            Button(lang.t("Disable and clear logs", id: "Matikan dan hapus log"), role: .destructive) {
                 Task { await settingsVM.setDiagnosticsEnabled(false) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(lang.t("Cancel", id: "Batal"), role: .cancel) {}
         } message: {
-            Text("Existing local diagnostic logs will be deleted.")
+            Text(lang.t(
+                "Existing local diagnostic logs will be deleted.",
+                id: "Log diagnostik lokal yang ada akan dihapus."
+            ))
         }
     }
 

@@ -141,4 +141,41 @@ extension SettingsStoreTests {
         XCTAssertEqual(fired, 1)
         token.cancel()
     }
+
+    // MARK: - App language (default English)
+
+    func testFreshStoreDefaultsLanguageToEnglish() throws {
+        let store = try SettingsStore(fileURL: fileURL)
+        XCTAssertEqual(store.language, .english)
+    }
+
+    func testSetLanguagePersistsReloadsAndNotifies() throws {
+        let store = try SettingsStore(fileURL: fileURL)
+        var fired = 0
+        let token = store.onChange { fired += 1 }
+
+        try store.setLanguage(.indonesian)
+        XCTAssertEqual(store.language, .indonesian)
+        XCTAssertEqual(fired, 1)
+
+        let reloaded = try SettingsStore(fileURL: fileURL)
+        XCTAssertEqual(reloaded.language, .indonesian)
+
+        try reloaded.setLanguage(.english)
+        XCTAssertEqual(try SettingsStore(fileURL: fileURL).language, .english)
+        token.cancel()
+    }
+
+    func testLegacyV5FileWithoutLanguageDefaultsToEnglish() throws {
+        let v5 = """
+        {"version":5,
+         "animation":{"enabled":true,"durationMs":250,"easing":"easeOut"},
+         "dragSwap":{"enabled":true,"distanceThresholdPt":30},
+         "diagnosticsEnabled":true,
+         "dockReserveAllDisplays":false}
+        """
+        try Data(v5.utf8).write(to: fileURL)
+        let store = try SettingsStore(fileURL: fileURL)
+        XCTAssertEqual(store.language, .english)
+    }
 }

@@ -8,6 +8,7 @@ import FloewCore
 struct HotkeysTab: View {
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @EnvironmentObject var workspaceVM: WorkspaceStoreViewModel
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
 
     private enum RecordingTarget: Equatable {
         case workspace(UUID)
@@ -17,17 +18,22 @@ struct HotkeysTab: View {
     @State private var recordingTarget: RecordingTarget?
     @State private var errorMessage: String?
 
+    private var lang: AppLanguage { settingsVM.language }
+
     var body: some View {
         SettingsScrollPage {
             SettingsCard(padding: 13) {
-                Text("Edit every global shortcut configured in Floew on this Mac. Unassigned shortcuts stay inactive until recorded.")
+                Text(lang.t(
+                    "Edit every global shortcut configured in Floew on this Mac. Unassigned shortcuts stay inactive until recorded.",
+                    id: "Atur semua pintasan global Floew di Mac ini. Pintasan yang kosong tetap nonaktif sampai kamu merekamnya."
+                ))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
 
             if !workspaceVM.workspaces.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SettingsSectionHeading("Fast Launch Presets")
+                    SettingsSectionHeading(lang.t("Fast Launch Presets", id: "Preset Fast Launch"))
 
                     VStack(spacing: 8) {
                         ForEach(Workspace.sortedWithPinnedFirst(workspaceVM.workspaces)) { workspace in
@@ -35,6 +41,7 @@ struct HotkeysTab: View {
                             ShortcutCardRow(
                                 title: workspace.name,
                                 hotkey: workspace.hotkey,
+                                lang: lang,
                                 isRecording: isRecording,
                                 canReset: defaultWorkspaceHotkey(for: workspace) != workspace.hotkey,
                                 leading: {
@@ -66,7 +73,7 @@ struct HotkeysTab: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Window Layouts")
+                SettingsSectionHeading(lang.t("Window Layouts", id: "Tata Letak Jendela"))
 
                 VStack(spacing: 8) {
                     ForEach(layoutVM.layouts) { layout in
@@ -74,6 +81,7 @@ struct HotkeysTab: View {
                         ShortcutCardRow(
                             title: layout.name,
                             hotkey: layout.hotkey,
+                            lang: lang,
                             isRecording: isRecording,
                             canReset: defaultLayoutHotkey(for: layout) != layout.hotkey,
                             leading: {
@@ -100,7 +108,7 @@ struct HotkeysTab: View {
                 }
             }
         }
-        .alert("Shortcut Conflict", isPresented: .constant(errorMessage != nil)) {
+        .alert(lang.t("Shortcut Conflict", id: "Pintasan Bentrok"), isPresented: .constant(errorMessage != nil)) {
             Button("OK") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
@@ -126,7 +134,10 @@ struct HotkeysTab: View {
             try layoutVM.store.update(copy)
             recordingTarget = nil
         } catch let LayoutStoreError.hotkeyConflict(existingResource) {
-            errorMessage = "That shortcut is already assigned to \"\(existingResource)\"."
+            errorMessage = lang.t(
+                "That shortcut is already assigned to \"\(existingResource)\".",
+                id: "Pintasan itu sudah dipakai oleh \"\(existingResource)\"."
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -139,7 +150,10 @@ struct HotkeysTab: View {
             try workspaceVM.update(copy)
             recordingTarget = nil
         } catch let WorkspaceStoreError.hotkeyConflict(existingResource) {
-            errorMessage = "That shortcut is already assigned to \"\(existingResource)\"."
+            errorMessage = lang.t(
+                "That shortcut is already assigned to \"\(existingResource)\".",
+                id: "Pintasan itu sudah dipakai oleh \"\(existingResource)\"."
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -149,6 +163,7 @@ struct HotkeysTab: View {
 private struct ShortcutCardRow<Leading: View>: View {
     let title: String
     let hotkey: HotkeyBinding?
+    let lang: AppLanguage
     let isRecording: Bool
     let canReset: Bool
     @ViewBuilder var leading: () -> Leading
@@ -174,7 +189,7 @@ private struct ShortcutCardRow<Leading: View>: View {
                         Circle()
                             .fill(hotkey != nil ? Color.green.opacity(0.9) : Color.secondary.opacity(0.45))
                             .frame(width: 6, height: 6)
-                        Text(hotkey != nil ? "Active" : "Inactive")
+                        Text(hotkey != nil ? lang.t("Active", id: "Aktif") : lang.t("Inactive", id: "Nonaktif"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -194,7 +209,7 @@ private struct ShortcutCardRow<Leading: View>: View {
                     )
                 } else {
                     Button(action: onToggleRecord) {
-                        Text(hotkey?.displayString ?? "Record shortcut")
+                        Text(hotkey?.displayString ?? lang.t("Record shortcut", id: "Rekam pintasan"))
                             .font(.system(size: 12, weight: hotkey != nil ? .semibold : .medium))
                             .foregroundStyle(hotkey != nil ? .primary : .secondary)
                             .frame(minWidth: 108)
@@ -211,7 +226,7 @@ private struct ShortcutCardRow<Leading: View>: View {
                     }
                     .buttonStyle(.plain)
                     .onHover { hoveringPill = $0 }
-                    .help("Click to record a new shortcut")
+                    .help(lang.t("Click to record a new shortcut", id: "Klik untuk merekam pintasan baru"))
                 }
 
                 if hotkey != nil || isRecording {
@@ -224,10 +239,10 @@ private struct ShortcutCardRow<Leading: View>: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help(isRecording ? "Cancel recording" : "Clear shortcut")
+                    .help(isRecording ? lang.t("Cancel recording", id: "Batalkan rekaman") : lang.t("Clear shortcut", id: "Hapus pintasan"))
                 }
 
-                SettingsPillButton(title: "Reset", isDisabled: !canReset) {
+                SettingsPillButton(title: lang.t("Reset", id: "Reset"), isDisabled: !canReset) {
                     onReset()
                 }
             }

@@ -23,27 +23,27 @@ struct MenuBarContentView: View {
             }
         }
 
-        var label: String {
+        func label(in lang: AppLanguage) -> String {
             switch self {
-            case .fastLaunch: return "Launch"
-            case .layouts:    return "Layouts"
-            case .controls:   return "Controls"
+            case .fastLaunch: return lang.t("Launch", id: "Launch")
+            case .layouts:    return lang.t("Layouts", id: "Layout")
+            case .controls:   return lang.t("Controls", id: "Kontrol")
             }
         }
 
-        var tooltip: String {
+        func tooltip(in lang: AppLanguage) -> String {
             switch self {
-            case .fastLaunch: return "Fast Launch presets"
-            case .layouts:    return "Window Layouts"
-            case .controls:   return "Quick Controls"
+            case .fastLaunch: return lang.t("Fast Launch presets", id: "Preset Fast Launch")
+            case .layouts:    return lang.t("Window Layouts", id: "Tata Letak Jendela")
+            case .controls:   return lang.t("Quick Controls", id: "Kontrol Cepat")
             }
         }
 
-        var sectionTitle: String {
+        func sectionTitle(in lang: AppLanguage) -> String {
             switch self {
-            case .fastLaunch: return "FAST LAUNCH"
-            case .layouts:    return "WINDOW LAYOUTS"
-            case .controls:   return "QUICK CONTROLS"
+            case .fastLaunch: return lang.t("FAST LAUNCH", id: "FAST LAUNCH")
+            case .layouts:    return lang.t("WINDOW LAYOUTS", id: "TATA LETAK JENDELA")
+            case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
             }
         }
     }
@@ -65,6 +65,8 @@ struct MenuBarContentView: View {
     @State private var inspectedPresetID: UUID?
     @State private var showLayoutOptions: Bool = false
     @Namespace private var tabIndicatorNS
+
+    private var lang: AppLanguage { settingsStore.language }
 
     var body: some View {
         Group {
@@ -99,7 +101,7 @@ struct MenuBarContentView: View {
                 starPromptBanner
             }
 
-            Text(selectedTab.sectionTitle)
+            Text(selectedTab.sectionTitle(in: lang))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.8)
                 .foregroundStyle(.secondary)
@@ -143,8 +145,8 @@ struct MenuBarContentView: View {
             ForEach(MenuTab.allCases) { tab in
                 TabBarSegmentButton(
                     systemName: tab.icon,
-                    label: tab.label,
-                    tooltip: tab.tooltip,
+                    label: tab.label(in: lang),
+                    tooltip: tab.tooltip(in: lang),
                     isSelected: selectedTab == tab,
                     namespace: tabIndicatorNS
                 ) {
@@ -201,10 +203,13 @@ struct MenuBarContentView: View {
 
                 if workspaceStore.workspaces.isEmpty {
                     VStack(spacing: 6) {
-                        Text("No Fast Launch presets yet")
+                        Text(lang.t("No Fast Launch presets yet", id: "Belum ada preset Fast Launch"))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Text("Bundle apps, a window layout, and Focus mode into one click.")
+                        Text(lang.t(
+                            "Bundle apps, a window layout, and Focus mode into one click.",
+                            id: "Gabungkan aplikasi, tata letak jendela, dan mode Fokus dalam satu klik."
+                        ))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
@@ -223,6 +228,7 @@ struct MenuBarContentView: View {
                                 preset: preset,
                                 layoutName: layout?.name,
                                 appCount: apps.count,
+                                lang: lang,
                                 isSelected: isInspected,
                                 isActiveWorkspace: isRunningPreset,
                                 isRunDisabled: coordinator.freeMode,
@@ -268,7 +274,7 @@ struct MenuBarContentView: View {
                     appDelegate.openSettings(tab: .workspaces)
                 } label: {
                     HStack {
-                        Text("Manage presets in Settings")
+                        Text(lang.t("Manage presets in Settings", id: "Kelola preset di Pengaturan"))
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -287,21 +293,28 @@ struct MenuBarContentView: View {
     private func launchAppsSection(for preset: Workspace, apps: [ResolvedAppInfo]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text("Launch Apps · \(preset.name)")
+                Text("\(lang.t("Launch Apps", id: "Aplikasi")) · \(preset.name)")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
                 if !apps.isEmpty {
                     let runningCount = apps.filter(\.isRunning).count
-                    Text(runningCount > 0 ? "\(runningCount)/\(apps.count) running" : "\(apps.count) apps")
+                    Text(
+                        runningCount > 0
+                            ? "\(runningCount)/\(apps.count) \(lang.t("running", id: "aktif"))"
+                            : "\(apps.count) \(lang.t("apps", id: "aplikasi"))"
+                    )
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
             }
 
             if apps.isEmpty {
-                Text("No apps assigned to \(preset.name) yet.")
+                Text(lang.t(
+                    "No apps assigned to \(preset.name) yet.",
+                    id: "Belum ada aplikasi untuk \(preset.name)."
+                ))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .padding(.vertical, 2)
@@ -329,13 +342,13 @@ struct MenuBarContentView: View {
 
     private var fastLaunchHeadline: String {
         if coordinator.freeMode {
-            return "Paused (Free Mode)"
+            return lang.t("Paused", id: "Dijeda")
         }
         if let activeID = workspaceStore.activeWorkspaceID,
            let ws = workspaceStore.workspaces.first(where: { $0.id == activeID }) {
-            return "Active · \(ws.name)"
+            return "\(lang.t("Active", id: "Aktif")) · \(ws.name)"
         }
-        return "Ready to launch"
+        return lang.t("Ready to launch", id: "Siap dijalankan")
     }
 
     // MARK: - Tab 2: Layouts
@@ -358,7 +371,10 @@ struct MenuBarContentView: View {
 
                 layoutChipsSection
 
-                Text("Click a layout to arrange windows, or press its hotkey anytime.")
+                Text(lang.t(
+                    "Click a layout to arrange windows, or press its hotkey anytime.",
+                    id: "Klik layout untuk merapikan jendela, atau tekan pintasan kapan saja."
+                ))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -372,7 +388,7 @@ struct MenuBarContentView: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9.5, weight: .semibold))
                             .rotationEffect(.degrees(showLayoutOptions ? 90 : 0))
-                        Text("Quick options")
+                        Text(lang.t("Quick options", id: "Opsi cepat"))
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                     }
@@ -384,18 +400,21 @@ struct MenuBarContentView: View {
                 if showLayoutOptions {
                     VStack(spacing: 8) {
                         compactToggleRow(
-                            title: "Smooth animations",
-                            subtitle: "\(settingsStore.animation.durationMs) ms · Change speed in Controls",
+                            title: lang.t("Window animation", id: "Animasi jendela"),
+                            subtitle: lang.t(
+                                "\(settingsStore.animation.durationMs) ms · Change speed in Controls",
+                                id: "\(settingsStore.animation.durationMs) ms · Ubah kecepatan di Kontrol"
+                            ),
                             isOn: animationEnabledBinding
                         )
                         compactToggleRow(
-                            title: "Drag-to-swap windows",
-                            subtitle: "Drag tiled windows to swap or resize",
+                            title: lang.t("Drag to swap & resize", id: "Geser untuk tukar & ubah ukuran"),
+                            subtitle: lang.t("Drag tiled windows to swap or resize", id: "Geser jendela untuk menukar atau ubah ukuran"),
                             isOn: dragSwapEnabledBinding
                         )
                         compactToggleRow(
-                            title: "Reserve Dock space",
-                            subtitle: "Keep bottom gap on all displays",
+                            title: lang.t("Keep gap for Dock", id: "Beri ruang untuk Dock"),
+                            subtitle: lang.t("Keep bottom gap on all displays", id: "Sisakan celah bawah di semua layar"),
                             isOn: dockReserveBinding
                         )
                     }
@@ -410,7 +429,7 @@ struct MenuBarContentView: View {
                     appDelegate.openSettings(tab: .layouts)
                 } label: {
                     HStack {
-                        Text("Manage layouts in Settings")
+                        Text(lang.t("Manage layouts in Settings", id: "Kelola layout di Pengaturan"))
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -456,28 +475,29 @@ struct MenuBarContentView: View {
 
     private var tilingStatusHeadline: String {
         if coordinator.freeMode {
-            return "Paused (Free Mode)"
+            return lang.t("Paused", id: "Dijeda")
         }
         if let activeID = coordinator.activeLayoutID,
            let active = layoutStore.layouts.first(where: { $0.id == activeID }) {
-            return "Active · \(active.name)"
+            return "\(lang.t("Active", id: "Aktif")) · \(active.name)"
         }
-        return "Active until you turn it off"
+        return lang.t("Active until turned off", id: "Aktif sampai dimatikan")
     }
 
     // MARK: - Tab 3: Quick Controls
 
     private struct AnimationSpeedPreset: Identifiable {
         let ms: Int
-        let label: String
+        let enLabel: String
+        let idLabel: String
         var id: Int { ms }
     }
 
     private static let animationSpeedPresets: [AnimationSpeedPreset] = [
-        AnimationSpeedPreset(ms: 150, label: "Fast"),
-        AnimationSpeedPreset(ms: 250, label: "Normal"),
-        AnimationSpeedPreset(ms: 350, label: "Smooth"),
-        AnimationSpeedPreset(ms: 450, label: "Slow"),
+        AnimationSpeedPreset(ms: 150, enLabel: "Fast", idLabel: "Cepat"),
+        AnimationSpeedPreset(ms: 250, enLabel: "Normal", idLabel: "Normal"),
+        AnimationSpeedPreset(ms: 350, enLabel: "Smooth", idLabel: "Halus"),
+        AnimationSpeedPreset(ms: 450, enLabel: "Slow", idLabel: "Pelan"),
     ]
 
     private var controlsCard: some View {
@@ -488,12 +508,17 @@ struct MenuBarContentView: View {
                     iconTint: coordinator.freeMode
                         ? Color(red: 0.96, green: 0.62, blue: 0.16)
                         : Self.activePillBlue,
-                    title: "Floew active",
-                    statusPill: coordinator.freeMode ? "Paused" : "On",
+                    title: lang.t("Floew active", id: "Floew aktif"),
+                    statusPill: coordinator.freeMode
+                        ? lang.t("Paused", id: "Dijeda")
+                        : lang.t("On", id: "Aktif"),
                     statusTint: coordinator.freeMode
                         ? Color(red: 0.96, green: 0.62, blue: 0.16)
                         : Color(red: 0.22, green: 0.78, blue: 0.44),
-                    subtitle: "Turn off to temporarily pause all shortcuts and window snapping.",
+                    subtitle: lang.t(
+                        "Turn off to temporarily pause all shortcuts and window snapping.",
+                        id: "Matikan untuk menjeda sementara semua pintasan dan tata letak jendela."
+                    ),
                     isOn: tilingActiveBinding
                 )
 
@@ -503,8 +528,11 @@ struct MenuBarContentView: View {
                     controlToggleRow(
                         icon: "wand.and.stars",
                         iconTint: Self.activePillBlue,
-                        title: "Window animation",
-                        subtitle: "Glide windows smoothly into slots instead of jumping instantly.",
+                        title: lang.t("Window animation", id: "Animasi jendela"),
+                        subtitle: lang.t(
+                            "Glide windows smoothly into slots instead of jumping instantly.",
+                            id: "Gerakkan jendela secara halus ke posisinya agar tidak langsung lompat."
+                        ),
                         isOn: animationEnabledBinding
                     )
 
@@ -519,7 +547,7 @@ struct MenuBarContentView: View {
                                     )
                                 } label: {
                                     VStack(spacing: 1) {
-                                        Text(preset.label)
+                                        Text(lang.t(preset.enLabel, id: preset.idLabel))
                                             .font(.system(size: 10.5, weight: .semibold))
                                         Text("\(preset.ms)ms")
                                             .font(.system(size: 9, weight: .medium).monospacedDigit())
@@ -551,8 +579,11 @@ struct MenuBarContentView: View {
                 controlToggleRow(
                     icon: "arrow.left.arrow.right.square",
                     iconTint: Self.activePillBlue,
-                    title: "Drag to swap & resize",
-                    subtitle: "Drop a window onto another to swap slots, or drag the edge between them.",
+                    title: lang.t("Drag to swap & resize", id: "Geser untuk tukar & ubah ukuran"),
+                    subtitle: lang.t(
+                        "Drop a window onto another to swap slots, or drag the edge between them.",
+                        id: "Tarik satu jendela ke jendela lain untuk menukar posisi, atau tarik batas di tengahnya."
+                    ),
                     isOn: dragSwapEnabledBinding
                 )
 
@@ -561,10 +592,41 @@ struct MenuBarContentView: View {
                 controlToggleRow(
                     icon: "dock.rectangle",
                     iconTint: Self.activePillBlue,
-                    title: "Keep gap for Dock",
-                    subtitle: "Leave bottom clearance on all screens so the Dock never covers windows.",
+                    title: lang.t("Keep gap for Dock", id: "Beri ruang untuk Dock"),
+                    subtitle: lang.t(
+                        "Leave bottom clearance on all screens so the Dock never covers windows.",
+                        id: "Sisakan jarak di bawah semua layar agar Dock tidak menutupi jendela."
+                    ),
                     isOn: dockReserveBinding
                 )
+
+                CardDivider()
+
+                HStack(alignment: .center, spacing: 9) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Self.activePillBlue.opacity(0.16))
+                            .frame(width: 26, height: 26)
+                        Image(systemName: "globe")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.36, green: 0.66, blue: 1.0))
+                    }
+
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(lang.t("Language", id: "Bahasa"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(lang.displayName)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    LanguageSegmentedControl(selection: lang, style: .compact) { selected in
+                        settingsStore.setLanguage(selected)
+                    }
+                }
 
                 CardDivider()
 
@@ -573,7 +635,7 @@ struct MenuBarContentView: View {
                     appDelegate.openSettings(tab: .interaction)
                 } label: {
                     HStack {
-                        Text("More interaction settings")
+                        Text(lang.t("More interaction settings", id: "Pengaturan interaksi lainnya"))
                             .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -592,13 +654,13 @@ struct MenuBarContentView: View {
 
     private var bottomActionBar: some View {
         HStack(spacing: 7) {
-            FooterPillButton(title: "Settings", systemName: "gearshape") {
+            FooterPillButton(title: lang.t("Settings", id: "Pengaturan"), systemName: "gearshape") {
                 closePanel()
                 appDelegate.openSettings()
             }
             .keyboardShortcut(",")
 
-            FooterPillButton(title: "Quit", systemName: "power") {
+            FooterPillButton(title: lang.t("Quit", id: "Keluar"), systemName: "power") {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q")
@@ -683,7 +745,7 @@ struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 9) {
             brandHeader
 
-            Text("SETUP REQUIRED")
+            Text(lang.t("SETUP REQUIRED", id: "IZIN DIPERLUKAN"))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.8)
                 .foregroundStyle(.secondary)
@@ -691,9 +753,12 @@ struct MenuBarContentView: View {
 
             PanelCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Accessibility access required")
+                    Text(lang.t("Accessibility access required", id: "Akses Aksesibilitas diperlukan"))
                         .font(.system(size: 12.5, weight: .semibold))
-                    Text("Floew needs macOS Accessibility permission to launch presets and organize your windows.")
+                    Text(lang.t(
+                        "Floew needs macOS Accessibility permission to launch presets and organize your windows.",
+                        id: "Floew memerlukan izin Aksesibilitas macOS untuk menjalankan preset dan menata jendela kamu."
+                    ))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -704,7 +769,7 @@ struct MenuBarContentView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Text("Grant Accessibility")
+                            Text(lang.t("Grant Accessibility", id: "Beri Izin Aksesibilitas"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white)
                             Spacer()
@@ -719,7 +784,7 @@ struct MenuBarContentView: View {
                 }
             }
 
-            FooterPillButton(title: "Quit", systemName: "power") {
+            FooterPillButton(title: lang.t("Quit", id: "Keluar"), systemName: "power") {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q")
@@ -1043,6 +1108,7 @@ private struct FastLaunchPresetRow: View {
     let preset: Workspace
     let layoutName: String?
     let appCount: Int
+    let lang: AppLanguage
     let isSelected: Bool
     let isActiveWorkspace: Bool
     let isRunDisabled: Bool
@@ -1108,8 +1174,8 @@ private struct FastLaunchPresetRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(preset.isPinned ? "Unpin \(preset.name)" : "Pin \(preset.name) to top")
-            .accessibilityLabel(preset.isPinned ? "Unpin \(preset.name)" : "Pin \(preset.name) to top")
+            .help(preset.isPinned ? lang.t("Unpin \(preset.name)", id: "Lepas sematan \(preset.name)") : lang.t("Pin \(preset.name) to top", id: "Sematkan \(preset.name) di atas"))
+            .accessibilityLabel(preset.isPinned ? lang.t("Unpin \(preset.name)", id: "Lepas sematan \(preset.name)") : lang.t("Pin \(preset.name) to top", id: "Sematkan \(preset.name) di atas"))
             .onHover { hoveringStar = $0 }
 
             // Explicit Run button so launching apps/layout is always intentional.
@@ -1134,8 +1200,8 @@ private struct FastLaunchPresetRow: View {
             .buttonStyle(.plain)
             .disabled(isRunDisabled)
             .opacity(isRunDisabled ? 0.35 : 1.0)
-            .help("Launch \(preset.name)")
-            .accessibilityLabel("Launch \(preset.name)")
+            .help(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
+            .accessibilityLabel(lang.t("Launch \(preset.name)", id: "Jalankan \(preset.name)"))
             .onHover { hoveringRun = $0 }
         }
         .padding(.horizontal, 9)
@@ -1170,7 +1236,8 @@ private struct FastLaunchPresetRow: View {
     private var metadataLine: String? {
         var parts: [String] = []
         if appCount > 0 {
-            parts.append("\(appCount) \(appCount == 1 ? "app" : "apps")")
+            let unit = lang.t(appCount == 1 ? "app" : "apps", id: "aplikasi")
+            parts.append("\(appCount) \(unit)")
         }
         if let layoutName {
             parts.append(layoutName)

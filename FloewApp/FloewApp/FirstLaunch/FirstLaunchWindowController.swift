@@ -9,8 +9,14 @@ import SwiftUI
 /// button or closes the window via the traffic light.
 @MainActor
 final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
+    private let settingsVM: SettingsStoreViewModel
     private var window: NSWindow?
     private var didFireDismissForCurrentShow = false
+
+    init(settingsVM: SettingsStoreViewModel) {
+        self.settingsVM = settingsVM
+        super.init()
+    }
 
     /// Invoked when the user clicks "Open Settings". Wired by `AppDelegate`
     /// to open Settings on the Fast Launch tab.
@@ -31,6 +37,7 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
                     self?.dismiss(openSettingsAfter: true)
                 }
             )
+            .environmentObject(settingsVM)
             .background(WelcomeBackdrop().ignoresSafeArea())
 
             let host = NSHostingController(rootView: view)

@@ -13,6 +13,7 @@ final class SettingsStoreViewModel: ObservableObject {
     @Published private(set) var dragSwap: DragSwapConfig
     @Published private(set) var diagnosticsEnabled: Bool
     @Published private(set) var dockReserveAllDisplays: Bool
+    @Published private(set) var language: AppLanguage
     /// Set by `AppDelegate` so toggling `diagnosticsEnabled` from the
     /// AboutTab can drain the writer + delete artifacts (off) or recreate
     /// the writer with a fresh salt (on). Async because disable awaits
@@ -26,6 +27,7 @@ final class SettingsStoreViewModel: ObservableObject {
         self.dragSwap = store.dragSwap
         self.diagnosticsEnabled = store.diagnosticsEnabled
         self.dockReserveAllDisplays = store.dockReserveAllDisplays
+        self.language = store.language
         let weakSelf = WeakBox(self)
         self.token = store.onChange {
             Task { @MainActor in
@@ -34,8 +36,14 @@ final class SettingsStoreViewModel: ObservableObject {
                 strong.dragSwap = strong.store.dragSwap
                 strong.diagnosticsEnabled = strong.store.diagnosticsEnabled
                 strong.dockReserveAllDisplays = strong.store.dockReserveAllDisplays
+                strong.language = strong.store.language
             }
         }
+    }
+
+    func setLanguage(_ value: AppLanguage) {
+        guard value != store.language else { return }
+        try? store.setLanguage(value)
     }
 
     func setDiagnosticsEnabled(_ value: Bool) async {

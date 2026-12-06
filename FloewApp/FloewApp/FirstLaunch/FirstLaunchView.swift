@@ -1,15 +1,18 @@
 import AppKit
 import SwiftUI
+import FloewCore
 
 /// Flagship macOS Welcome window shown on first install and via
 /// Settings → About → "Review welcome".
 struct FirstLaunchView: View {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     var onDismiss: () -> Void
     var onOpenSettings: () -> Void
 
     @State private var appeared = false
 
     private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+    private var lang: AppLanguage { settingsVM.language }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,11 +28,14 @@ struct FirstLaunchView: View {
                     }
 
                     VStack(spacing: 5) {
-                        Text("welcome.title")
+                        Text(lang.t("Welcome to Floew", id: "Selamat datang di Floew"))
                             .font(.system(size: 24, weight: .bold))
                             .tracking(-0.4)
 
-                        Text("Fast Launch presets, window layouts, and quick controls — right from your menu bar.")
+                        Text(lang.t(
+                            "Fast Launch presets, window layouts, and quick controls — right from your menu bar.",
+                            id: "Preset Fast Launch, tata letak jendela, dan kontrol cepat — langsung dari menu bar kamu."
+                        ))
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -39,14 +45,17 @@ struct FirstLaunchView: View {
                 }
 
                 // MARK: Menu Bar Spotlight
-                MenuBarIllustration()
+                MenuBarIllustration(language: lang)
 
                 // MARK: Core Capabilities
                 VStack(spacing: 0) {
                     WelcomeFeatureRow(
                         icon: "play.square.stack.fill",
                         title: "Fast Launch",
-                        subtitle: "Open your whole app stack and snap every window in one click.",
+                        subtitle: lang.t(
+                            "Open your whole app stack and snap every window in one click.",
+                            id: "Buka seluruh aplikasi dan rapikan semua jendela dalam satu klik."
+                        ),
                         shortcut: "⌥⌘1"
                     )
                     Divider()
@@ -54,8 +63,11 @@ struct FirstLaunchView: View {
                         .padding(.leading, 54)
                     WelcomeFeatureRow(
                         icon: "rectangle.split.2x2",
-                        title: "Window Layouts",
-                        subtitle: "Arrange windows into Halves, Thirds, Quads, or custom grids.",
+                        title: lang.t("Window Layouts", id: "Tata Letak Jendela"),
+                        subtitle: lang.t(
+                            "Arrange windows into Halves, Thirds, Quads, or custom grids.",
+                            id: "Susun jendela ke Halves, Thirds, Quads, atau grid buatanmu sendiri."
+                        ),
                         shortcut: "⌃⌘1"
                     )
                     Divider()
@@ -63,8 +75,11 @@ struct FirstLaunchView: View {
                         .padding(.leading, 54)
                     WelcomeFeatureRow(
                         icon: "switch.2",
-                        title: "Quick Controls",
-                        subtitle: "Tune animation speed, drag-to-swap, Dock clearance, or pause anytime."
+                        title: lang.t("Quick Controls", id: "Kontrol Cepat"),
+                        subtitle: lang.t(
+                            "Tune animation speed, drag-to-swap, Dock clearance, or switch language anytime.",
+                            id: "Atur kecepatan animasi, geser-tukar, jarak Dock, atau ganti bahasa kapan saja."
+                        )
                     )
                 }
                 .background(
@@ -87,13 +102,13 @@ struct FirstLaunchView: View {
 
             // MARK: Footer Actions
             HStack(spacing: 10) {
-                WelcomeSecondaryButton(title: "Open Settings", systemName: "gearshape") {
+                WelcomeSecondaryButton(title: lang.t("Open Settings", id: "Buka Pengaturan"), systemName: "gearshape") {
                     onOpenSettings()
                 }
 
                 Spacer()
 
-                WelcomePrimaryButton(title: "Get Started") {
+                WelcomePrimaryButton(title: lang.t("Get Started", id: "Mulai")) {
                     onDismiss()
                 }
                 .keyboardShortcut(.defaultAction)

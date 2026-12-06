@@ -8,6 +8,7 @@ import FloewCore
 /// a three-column split, avoiding a mostly-empty middle list column and giving
 /// the icon picker, layout strip, and app lists generous horizontal room.
 struct WorkspacesTab: View {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
     let calendarPermissionRequester: () async -> Bool
@@ -16,6 +17,7 @@ struct WorkspacesTab: View {
     @State private var autoSaveStatus: SettingsAutoSaveStatus = .idle
 
     private static let activeBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
+    private var lang: AppLanguage { settingsVM.language }
 
     private var sortedWorkspaces: [Workspace] {
         Workspace.sortedWithPinnedFirst(workspaceStore.workspaces)
@@ -107,7 +109,7 @@ struct WorkspacesTab: View {
                     HStack(spacing: 5) {
                         Image(systemName: "plus")
                             .font(.system(size: 11, weight: .semibold))
-                        Text("New")
+                        Text(lang.t("New", id: "Baru"))
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
@@ -122,7 +124,7 @@ struct WorkspacesTab: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(layoutStore.layouts.isEmpty)
-                .help("New Fast Launch preset")
+                .help(lang.t("New Fast Launch preset", id: "Buat preset Fast Launch baru"))
             }
             .padding(.vertical, 2)
         }
@@ -131,7 +133,7 @@ struct WorkspacesTab: View {
     @ViewBuilder
     private var autoSaveBadge: some View {
         if activeSelectionID != nil {
-            SettingsAutoSaveBadge(status: autoSaveStatus)
+            SettingsAutoSaveBadge(status: autoSaveStatus, language: lang)
         }
     }
 
@@ -149,13 +151,13 @@ struct WorkspacesTab: View {
             .id(workspace.id)  // force re-init when selection changes so @State draft resets
         } else {
             VStack(spacing: 10) {
-                Image(systemName: "bolt.circle")
+                Image(systemName: "play.square.stack.fill")
                     .font(.system(size: 32))
                     .foregroundStyle(.tertiary)
-                Text("No Fast Launch presets yet")
+                Text(lang.t("No Fast Launch presets yet", id: "Belum ada preset Fast Launch"))
                     .font(.headline)
                     .foregroundStyle(.secondary)
-                Button("Create Preset", action: newWorkspace)
+                Button(lang.t("Create Preset", id: "Buat Preset"), action: newWorkspace)
                     .buttonStyle(.borderedProminent)
                     .disabled(layoutStore.layouts.isEmpty)
             }

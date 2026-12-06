@@ -13,6 +13,8 @@ struct AdvancedTab: View {
     @State private var showResetPermissionsConfirm = false
     @State private var showRestoreLayoutsConfirm = false
 
+    private var lang: AppLanguage { settingsVM.language }
+
     var body: some View {
         SettingsScrollPage {
             if let status = statusBanner {
@@ -37,20 +39,23 @@ struct AdvancedTab: View {
 
             // MARK: Backup
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Backup")
+                SettingsSectionHeading(lang.t("Backup", id: "Cadangan"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Take your setup to another Mac: export your Fast Launch presets, window layouts, and preferences to a JSON file and import them anytime.")
+                        Text(lang.t(
+                            "Take your setup to another Mac: export your Fast Launch presets, window layouts, and preferences to a JSON file and import them anytime.",
+                            id: "Pindahkan pengaturanmu ke Mac lain: ekspor preset Fast Launch, tata letak jendela, dan preferensi ke file JSON lalu impor kapan saja."
+                        ))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
 
                         HStack(spacing: 10) {
-                            SettingsPillButton(title: "Export settings…", systemImage: "square.and.arrow.up") {
+                            SettingsPillButton(title: lang.t("Export settings…", id: "Ekspor pengaturan…"), systemImage: "square.and.arrow.up") {
                                 exportBackup()
                             }
-                            SettingsPillButton(title: "Import settings…", systemImage: "square.and.arrow.down") {
+                            SettingsPillButton(title: lang.t("Import settings…", id: "Impor pengaturan…"), systemImage: "square.and.arrow.down") {
                                 importBackup()
                             }
                         }
@@ -60,17 +65,20 @@ struct AdvancedTab: View {
 
             // MARK: Permissions
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Permissions")
+                SettingsSectionHeading(lang.t("Permissions", id: "Izin"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Resets the macOS Accessibility entry granted to Floew. Useful after a local rebuild or to start fresh — the app stays installed.")
+                        Text(lang.t(
+                            "Resets the macOS Accessibility entry granted to Floew. Useful after a local rebuild or to start fresh — the app stays installed.",
+                            id: "Mereset entri izin Aksesibilitas macOS untuk Floew. Berguna setelah build lokal baru atau saat ingin mulai ulang — aplikasi tetap terpasang."
+                        ))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
 
                         SettingsPillButton(
-                            title: "Reset Accessibility permission",
+                            title: lang.t("Reset Accessibility permission", id: "Reset izin Aksesibilitas"),
                             systemImage: "hand.raised.slash"
                         ) {
                             showResetPermissionsConfirm = true
@@ -81,21 +89,24 @@ struct AdvancedTab: View {
 
             // MARK: Data & Defaults
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Data & Defaults")
+                SettingsSectionHeading(lang.t("Data & Defaults", id: "Data & Bawaan"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Inspect Floew's local JSON configuration files in Finder or restore any deleted default window layouts.")
+                        Text(lang.t(
+                            "Inspect Floew's local JSON configuration files in Finder or restore any deleted default window layouts.",
+                            id: "Lihat file konfigurasi JSON lokal Floew di Finder atau pulihkan layout jendela bawaan yang terhapus."
+                        ))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
 
                         HStack(spacing: 10) {
-                            SettingsPillButton(title: "Open data folder", systemImage: "folder") {
+                            SettingsPillButton(title: lang.t("Open data folder", id: "Buka folder data"), systemImage: "folder") {
                                 openDataFolder()
                             }
                             SettingsPillButton(
-                                title: "Restore default layouts",
+                                title: lang.t("Restore default layouts", id: "Pulihkan layout bawaan"),
                                 systemImage: "arrow.counterclockwise",
                                 role: .destructive
                             ) {
@@ -107,26 +118,32 @@ struct AdvancedTab: View {
             }
         }
         .confirmationDialog(
-            "Reset Accessibility permission?",
+            lang.t("Reset Accessibility permission?", id: "Reset izin Aksesibilitas?"),
             isPresented: $showResetPermissionsConfirm
         ) {
-            Button("Reset permission", role: .destructive) {
+            Button(lang.t("Reset permission", id: "Reset izin"), role: .destructive) {
                 resetAccessibilityPermission()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(lang.t("Cancel", id: "Batal"), role: .cancel) {}
         } message: {
-            Text("macOS will clear Floew's Accessibility entry. Re-enable Floew in System Settings afterward.")
+            Text(lang.t(
+                "macOS will clear Floew's Accessibility entry. Re-enable Floew in System Settings afterward.",
+                id: "macOS akan menghapus entri Aksesibilitas Floew. Aktifkan kembali Floew di Pengaturan Sistem setelahnya."
+            ))
         }
         .confirmationDialog(
-            "Restore missing default layouts?",
+            lang.t("Restore missing default layouts?", id: "Pulihkan layout bawaan yang hilang?"),
             isPresented: $showRestoreLayoutsConfirm
         ) {
-            Button("Restore defaults") {
+            Button(lang.t("Restore defaults", id: "Pulihkan bawaan")) {
                 restoreDefaultLayouts()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(lang.t("Cancel", id: "Batal"), role: .cancel) {}
         } message: {
-            Text("Any deleted built-in layouts will be added back. Your custom layouts and Fast Launch presets remain untouched.")
+            Text(lang.t(
+                "Any deleted built-in layouts will be added back. Your custom layouts and Fast Launch presets remain untouched.",
+                id: "Layout bawaan yang terhapus akan ditambahkan kembali. Layout custom dan preset Fast Launch kamu tetap aman."
+            ))
         }
     }
 
@@ -149,14 +166,21 @@ struct AdvancedTab: View {
             animation: settingsVM.animation,
             dragSwap: settingsVM.dragSwap,
             dockReserveAllDisplays: settingsVM.dockReserveAllDisplays,
-            diagnosticsEnabled: settingsVM.diagnosticsEnabled
+            diagnosticsEnabled: settingsVM.diagnosticsEnabled,
+            language: settingsVM.language
         )
         do {
             let data = try archive.encodedJSON()
             try data.write(to: url, options: .atomic)
-            statusBanner = ("Exported \(archive.workspaces.count) presets and \(archive.layouts.count) layouts to \(url.lastPathComponent).", false)
+            statusBanner = (
+                lang.t(
+                    "Exported \(archive.workspaces.count) presets and \(archive.layouts.count) layouts to \(url.lastPathComponent).",
+                    id: "Berhasil ekspor \(archive.workspaces.count) preset dan \(archive.layouts.count) layout ke \(url.lastPathComponent)."
+                ),
+                false
+            )
         } catch {
-            statusBanner = ("Export failed: \(error.localizedDescription)", true)
+            statusBanner = (lang.t("Export failed: \(error.localizedDescription)", id: "Ekspor gagal: \(error.localizedDescription)"), true)
         }
     }
 
@@ -176,10 +200,19 @@ struct AdvancedTab: View {
             try settingsVM.store.setAnimation(archive.animation)
             try settingsVM.store.setDragSwap(archive.dragSwap)
             try settingsVM.store.setDockReserveAllDisplays(archive.dockReserveAllDisplays)
+            if let importedLang = archive.language {
+                try settingsVM.store.setLanguage(importedLang)
+            }
             Task { await settingsVM.setDiagnosticsEnabled(archive.diagnosticsEnabled) }
-            statusBanner = ("Imported \(archive.workspaces.count) presets and \(archive.layouts.count) layouts from \(url.lastPathComponent).", false)
+            statusBanner = (
+                lang.t(
+                    "Imported \(archive.workspaces.count) presets and \(archive.layouts.count) layouts from \(url.lastPathComponent).",
+                    id: "Berhasil impor \(archive.workspaces.count) preset dan \(archive.layouts.count) layout dari \(url.lastPathComponent)."
+                ),
+                false
+            )
         } catch {
-            statusBanner = ("Import failed: \(error.localizedDescription)", true)
+            statusBanner = (lang.t("Import failed: \(error.localizedDescription)", id: "Impor gagal: \(error.localizedDescription)"), true)
         }
     }
 

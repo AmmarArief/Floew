@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import FloewCore
 
 /// Shared tab state so the menu bar popover can jump straight to a specific
 /// Settings tab (e.g. "Manage layouts in Settings" → `.layouts`).
@@ -22,15 +23,15 @@ struct SettingsRoot: View {
 
         var id: String { rawValue }
 
-        var title: String {
+        func title(in lang: AppLanguage) -> String {
             switch self {
             case .workspaces:  return "Fast Launch"
-            case .layouts:     return "Layouts"
-            case .interaction: return "Interaction"
-            case .hotkeys:     return "Keyboard shortcuts"
-            case .advanced:    return "Advanced"
-            case .about:       return "About"
-            case .whatsNew:    return "What's New"
+            case .layouts:     return lang.t("Layouts", id: "Layout")
+            case .interaction: return lang.t("Interaction", id: "Interaksi")
+            case .hotkeys:     return lang.t("Keyboard shortcuts", id: "Pintasan keyboard")
+            case .advanced:    return lang.t("Advanced", id: "Lanjutan")
+            case .about:       return lang.t("About", id: "Tentang")
+            case .whatsNew:    return lang.t("What's New", id: "Yang Baru")
             }
         }
 
@@ -48,13 +49,13 @@ struct SettingsRoot: View {
 
         var searchKeywords: String {
             switch self {
-            case .workspaces:  return "fastlaunch workspaces presets apps launch icons triggers pin star"
-            case .layouts:     return "layouts tiling snap halves thirds quads custom split"
-            case .interaction: return "interaction animation smooth duration easing drag swap dock space"
-            case .hotkeys:     return "keyboard shortcuts hotkeys bindings record"
-            case .advanced:    return "advanced backup export import permissions reset accessibility data"
-            case .about:       return "about version updates github diagnostics welcome"
-            case .whatsNew:    return "whats new changelog release notes summary added changed"
+            case .workspaces:  return "fastlaunch workspaces presets apps launch icons triggers pin star preset aplikasi"
+            case .layouts:     return "layouts tiling snap halves thirds quads custom split tata letak"
+            case .interaction: return "interaction animation smooth duration easing drag swap dock space language bahasa inggris indonesia"
+            case .hotkeys:     return "keyboard shortcuts hotkeys bindings record pintasan"
+            case .advanced:    return "advanced backup export import permissions reset accessibility data cadangan izin"
+            case .about:       return "about version updates github diagnostics welcome tentang versi pembaruan"
+            case .whatsNew:    return "whats new changelog release notes summary added changed baru"
             }
         }
     }
@@ -64,6 +65,7 @@ struct SettingsRoot: View {
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @EnvironmentObject var workspaceVM: WorkspaceStoreViewModel
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
@@ -71,10 +73,12 @@ struct SettingsRoot: View {
 
     @State private var searchQuery: String = ""
 
+    private var lang: AppLanguage { settingsVM.language }
+
     private func matchesSearch(_ tab: Tab) -> Bool {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return true }
-        return tab.title.lowercased().contains(q) || tab.searchKeywords.contains(q)
+        return tab.title(in: lang).lowercased().contains(q) || tab.searchKeywords.contains(q)
     }
 
     var body: some View {
@@ -87,7 +91,7 @@ struct SettingsRoot: View {
                 List(selection: $navigation.selectedTab) {
                     let essentials = Self.essentialsTabs.filter(matchesSearch)
                     if !essentials.isEmpty {
-                        Section("Essentials") {
+                        Section(lang.t("Essentials", id: "Utama")) {
                             ForEach(essentials) { tab in
                                 sidebarRow(tab).tag(tab)
                             }
@@ -96,7 +100,7 @@ struct SettingsRoot: View {
 
                     let appSection = Self.appTabs.filter(matchesSearch)
                     if !appSection.isEmpty {
-                        Section("App") {
+                        Section(lang.t("App", id: "Aplikasi")) {
                             ForEach(appSection) { tab in
                                 sidebarRow(tab).tag(tab)
                             }
@@ -104,8 +108,28 @@ struct SettingsRoot: View {
                     }
                 }
                 .listStyle(.sidebar)
+
+                Divider()
+                    .opacity(0.35)
+                    .padding(.horizontal, 12)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(lang.t("Language", id: "Bahasa"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    LanguageSegmentedControl(selection: lang, style: .compact) { selected in
+                        settingsVM.setLanguage(selected)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 218, max: 250)
+            .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 254)
         } detail: {
             Group {
                 switch navigation.selectedTab {
@@ -140,7 +164,7 @@ struct SettingsRoot: View {
 
     private func sidebarRow(_ tab: Tab) -> some View {
         Label {
-            Text(tab.title)
+            Text(tab.title(in: lang))
                 .font(.system(size: 13))
         } icon: {
             Image(systemName: tab.symbol)
@@ -153,7 +177,7 @@ struct SettingsRoot: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
-            TextField("Search settings", text: $searchQuery)
+            TextField(lang.t("Search settings", id: "Cari pengaturan"), text: $searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
             if !searchQuery.isEmpty {

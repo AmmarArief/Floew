@@ -7,9 +7,12 @@ import FloewCore
 /// card editor (matching the Fast Launch tab) with live auto-save.
 struct LayoutsTab: View {
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @State private var selectedID: UUID?
     @State private var errorMessage: String?
     @State private var autoSaveStatus: SettingsAutoSaveStatus = .idle
+
+    private var lang: AppLanguage { settingsVM.language }
 
     private var activeSelectionID: UUID? {
         if let id = selectedID, layoutVM.layouts.contains(where: { $0.id == id }) {
@@ -59,17 +62,17 @@ struct LayoutsTab: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("Layouts (\(layouts.count))")
+                Text("\(lang.t("Layouts", id: "Layout")) (\(layouts.count))")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 if layouts.count > 4 {
-                    Text("· Scroll or use arrows to browse all")
+                    Text(lang.t("· Scroll or use arrows to browse all", id: "· Geser atau pakai panah untuk lihat semua"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
                 if activeSelectionID != nil {
-                    SettingsAutoSaveBadge(status: autoSaveStatus)
+                    SettingsAutoSaveBadge(status: autoSaveStatus, language: lang)
                 }
             }
 
@@ -107,7 +110,7 @@ struct LayoutsTab: View {
                                 HStack(spacing: 5) {
                                     Image(systemName: "plus")
                                         .font(.system(size: 11, weight: .semibold))
-                                    Text("New")
+                                    Text(lang.t("New", id: "Baru"))
                                         .font(.system(size: 12, weight: .medium))
                                 }
                                 .foregroundStyle(.secondary)
@@ -236,7 +239,7 @@ struct LayoutsTab: View {
             } label: { Image(systemName: "arrow.counterclockwise") }
                 .disabled(!isResettableSeedSelected)
 
-            Button("layouts.restore_defaults") {
+            Button(lang.t("Restore Default Presets", id: "Pulihkan Layout Bawaan")) {
                 do { try layoutVM.store.restoreDefaultPresets() }
                 catch { errorMessage = String(describing: error) }
             }

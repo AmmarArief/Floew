@@ -11,6 +11,7 @@ import FloewCore
 /// Interpolated error messages use `String(format: String(localized:), arg)`
 /// per Cross-cutting §1 — the catalog key carries a `%@` placeholder.
 struct WorkspaceEditorView: View {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     let workspace: Workspace
     @State private var draft: Workspace
     /// Last-committed snapshot in `WorkspaceStore`. Used to classify edit
@@ -24,6 +25,8 @@ struct WorkspaceEditorView: View {
     let calendarPermissionRequester: () async -> Bool
     @Binding var saveStatus: SettingsAutoSaveStatus
     @State private var saveError: String?
+
+    private var lang: AppLanguage { settingsVM.language }
 
     init(
         workspace: Workspace,
@@ -44,19 +47,20 @@ struct WorkspaceEditorView: View {
 
     var body: some View {
         Form {
-            Section("workspace.editor.section.basics") {
-                TextField("workspace.editor.name", text: $draft.name)
+            Section(lang.t("Basics", id: "Dasar")) {
+                TextField(lang.t("Name", id: "Nama"), text: $draft.name)
                     .onSubmit(flushPendingSave)
-                Toggle("Pin to top of Fast Launch", isOn: $draft.isPinned)
+                Toggle(lang.t("Pin to top of Fast Launch", id: "Sematkan di paling atas Fast Launch"), isOn: $draft.isPinned)
                 PresetIconPicker(
                     selectedIcon: $draft.iconName,
-                    fallbackIcon: draft.resolvedIconName
+                    fallbackIcon: draft.resolvedIconName,
+                    language: lang
                 )
                 LayoutPickerView(
                     selectedID: $draft.layoutID,
                     layoutStore: layoutStore
                 )
-                HotkeyField(chord: $draft.hotkey)
+                HotkeyField(chord: $draft.hotkey, lang: lang)
                 if let err = saveError {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -67,33 +71,33 @@ struct WorkspaceEditorView: View {
                     .foregroundStyle(.red)
                 }
             }
-            Section("workspace.editor.section.displays") {
+            Section(lang.t("Displays", id: "Layar")) {
                 DisplayLayoutsEditor(
                     displayLayouts: $draft.displayLayouts,
                     fallbackLayoutID: draft.layoutID,
                     layoutStore: layoutStore
                 )
             }
-            Section("workspace.editor.section.apps") {
+            Section(lang.t("Apps", id: "Aplikasi")) {
                 AppPickerView(bundleIDs: $draft.appsToLaunch, label: "workspace.editor.apps_to_launch")
                 AppPickerView(bundleIDs: $draft.appsToQuit,   label: "workspace.editor.apps_to_quit")
             }
-            Section("workspace.editor.section.persistent") {
+            Section(lang.t("Persistent Workspace", id: "Ruang Kerja Persisten")) {
                 AppPickerView(bundleIDs: $draft.pinnedApps, label: "workspace.editor.pinned_apps")
-                Toggle("workspace.editor.desktop.assign", isOn: isDesktopAssigned)
+                Toggle(lang.t("Assign to a Desktop", id: "Tetapkan ke Desktop"), isOn: isDesktopAssigned)
                 if draft.assignedDesktop != nil {
                     Stepper(value: desktopNumber, in: 1...9) {
-                        Text(String(
-                            format: String(localized: "workspace.editor.desktop.number"),
-                            draft.assignedDesktop ?? 1
-                        ))
+                        Text("\(lang.t("Desktop", id: "Desktop")) \(draft.assignedDesktop ?? 1)")
                     }
                 }
-                Text("workspace.editor.desktop.hint")
+                Text(lang.t(
+                    "Switches to this Mission Control Desktop when launching the preset.",
+                    id: "Berpindah ke Desktop Mission Control ini saat preset dijalankan."
+                ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Picker("workspace.editor.enforcement", selection: $draft.enforcementMode) {
+                Picker(lang.t("Other apps", id: "Aplikasi lain"), selection: $draft.enforcementMode) {
                     ForEach(WorkspaceEnforcementMode.allCases, id: \.self) { mode in
                         Text(enforcementTitle(for: mode)).tag(mode)
                     }
@@ -102,9 +106,9 @@ struct WorkspaceEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section("workspace.editor.section.focus") {
+            Section(lang.t("Focus", id: "Mode Fokus")) {
                 TextField(
-                    "workspace.editor.focus.shortcut_on",
+                    lang.t("Shortcut on activate", id: "Shortcut saat aktif"),
                     text: .init(
                         get: { draft.focusMode?.shortcutNameOn ?? "" },
                         set: { newValue in
@@ -116,7 +120,7 @@ struct WorkspaceEditorView: View {
                 )
                 .onSubmit(flushPendingSave)
                 TextField(
-                    "workspace.editor.focus.shortcut_off",
+                    lang.t("Shortcut on leave", id: "Shortcut saat keluar"),
                     text: .init(
                         get: { draft.focusMode?.shortcutNameOff ?? "" },
                         set: { newValue in
@@ -127,9 +131,12 @@ struct WorkspaceEditorView: View {
                     )
                 )
                 .onSubmit(flushPendingSave)
-                Text("workspace.editor.focus.hint").font(.caption).foregroundStyle(.secondary)
+                Text(lang.t(
+                    "Optional Apple Shortcuts names to toggle Focus Mode.",
+                    id: "Nama Apple Shortcuts opsional untuk menyalakan atau mematikan Mode Fokus."
+                )).font(.caption).foregroundStyle(.secondary)
             }
-            Section("workspace.editor.section.triggers") {
+            Section(lang.t("Triggers", id: "Pemicu Otomatis")) {
                 WorkspaceTriggerEditor(
                     triggers: $draft.triggers,
                     calendarPermissionRequester: calendarPermissionRequester
@@ -260,29 +267,29 @@ struct WorkspaceEditorView: View {
         }
     }
 
-    private func enforcementTitle(for mode: WorkspaceEnforcementMode) -> LocalizedStringKey {
+    private func enforcementTitle(for mode: WorkspaceEnforcementMode) -> String {
         switch mode {
         case .off:
-            return "workspace.editor.enforcement.off"
+            return lang.t("Off", id: "Mati")
         case .arrangeOnly:
-            return "workspace.editor.enforcement.arrange_only"
+            return lang.t("Arrange only", id: "Tata saja")
         case .hideWhenInactive:
-            return "workspace.editor.enforcement.hide_when_inactive"
+            return lang.t("Hide inactive", id: "Sembunyikan yang tidak aktif")
         case .quitWhenInactive:
-            return "workspace.editor.enforcement.quit_when_inactive"
+            return lang.t("Quit inactive", id: "Tutup yang tidak aktif")
         }
     }
 
-    private func enforcementDescription(for mode: WorkspaceEnforcementMode) -> LocalizedStringKey {
+    private func enforcementDescription(for mode: WorkspaceEnforcementMode) -> String {
         switch mode {
         case .off:
-            return "workspace.editor.enforcement.off.hint"
+            return lang.t("Leave other open apps untouched.", id: "Biarkan aplikasi lain yang terbuka apa adanya.")
         case .arrangeOnly:
-            return "workspace.editor.enforcement.arrange_only.hint"
+            return lang.t("Launch and arrange this preset's apps without hiding others.", id: "Buka dan rapikan aplikasi preset ini tanpa menyembunyikan aplikasi lain.")
         case .hideWhenInactive:
-            return "workspace.editor.enforcement.hide_when_inactive.hint"
+            return lang.t("Hide apps belonging to other presets while this one is active.", id: "Sembunyikan aplikasi milik preset lain saat preset ini aktif.")
         case .quitWhenInactive:
-            return "workspace.editor.enforcement.quit_when_inactive.hint"
+            return lang.t("Ask apps belonging to other presets to quit when switching.", id: "Minta aplikasi milik preset lain untuk keluar saat berpindah preset.")
         }
     }
 }
@@ -292,11 +299,12 @@ struct WorkspaceEditorView: View {
 /// adapts it to a `@Binding var chord: HotkeyBinding?` surface.
 private struct HotkeyField: View {
     @Binding var chord: HotkeyBinding?
+    var lang: AppLanguage = .english
     @State private var recording: Bool = false
 
     var body: some View {
         HStack {
-            Text("workspace.editor.hotkey").frame(width: 120, alignment: .leading)
+            Text(lang.t("Shortcut", id: "Pintasan")).frame(width: 120, alignment: .leading)
             if recording {
                 HotkeyCaptureView { binding in
                     chord = binding
@@ -304,15 +312,15 @@ private struct HotkeyField: View {
                 }
                 .frame(height: 24)
             } else {
-                Text(chord?.displayString ?? String(localized: "workspace.editor.hotkey.none"))
+                Text(chord?.displayString ?? lang.t("None", id: "Tidak ada"))
                     .frame(minWidth: 80, alignment: .leading)
                     .foregroundStyle(chord == nil ? .secondary : .primary)
             }
             Spacer()
-            Button(recording ? "workspace.editor.hotkey.cancel" : "workspace.editor.hotkey.record") {
+            Button(recording ? lang.t("Cancel", id: "Batal") : lang.t("Record", id: "Rekam")) {
                 recording.toggle()
             }
-            Button("workspace.editor.hotkey.clear") {
+            Button(lang.t("Clear", id: "Hapus")) {
                 chord = nil
                 recording = false
             }

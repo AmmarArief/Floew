@@ -2,22 +2,25 @@ import SwiftUI
 import FloewCore
 
 struct LayoutEditorView: View {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @Binding var draft: CustomLayout
     var onSubmitName: () -> Void = {}
+
+    private var lang: AppLanguage { settingsVM.language }
 
     var body: some View {
         SettingsScrollPage {
             // MARK: Layout Settings Card
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Layout Settings")
+                SettingsSectionHeading(lang.t("Layout Settings", id: "Pengaturan Layout"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
-                            Text("Name")
+                            Text(lang.t("Name", id: "Nama"))
                                 .font(.system(size: 13, weight: .medium))
                                 .frame(width: 110, alignment: .leading)
-                            TextField("Layout name", text: $draft.name)
+                            TextField(lang.t("Layout name", id: "Nama layout"), text: $draft.name)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit(onSubmitName)
                         }
@@ -25,7 +28,7 @@ struct LayoutEditorView: View {
                         SettingsDivider()
 
                         HStack(spacing: 12) {
-                            Text("Template")
+                            Text(lang.t("Template", id: "Templat"))
                                 .font(.system(size: 13, weight: .medium))
                                 .frame(width: 110, alignment: .leading)
                             Picker("", selection: $draft.template) {
@@ -79,10 +82,10 @@ struct LayoutEditorView: View {
             // MARK: Preview Card
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    SettingsSectionHeading("Screen Preview")
+                    SettingsSectionHeading(lang.t("Screen Preview", id: "Pratinjau Layar"))
                     Spacer()
                     let slotCount = draft.template.slots(proportions: draft.slotProportions).count
-                    Text("\(slotCount) \(slotCount == 1 ? "slot" : "slots")")
+                    Text("\(slotCount) \(lang.t(slotCount == 1 ? "slot" : "slots", id: "slot"))")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                 }

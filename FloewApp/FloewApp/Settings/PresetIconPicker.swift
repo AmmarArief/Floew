@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
+import FloewCore
 
 /// Visual SF Symbol grid picker for choosing a Fast Launch preset's card icon.
 struct PresetIconPicker: View {
     @Binding var selectedIcon: String?
     let fallbackIcon: String
+    var language: AppLanguage = .english
 
     @State private var showCustomInput: Bool = false
     @State private var customText: String = ""
@@ -58,9 +60,12 @@ struct PresetIconPicker: View {
                 }
 
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text("Preset icon")
+                    Text(language.t("Preset icon", id: "Ikon preset"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Choose the icon shown on this Fast Launch card.")
+                    Text(language.t(
+                        "Choose the icon shown on this Fast Launch card.",
+                        id: "Pilih ikon yang tampil di kartu Fast Launch ini."
+                    ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

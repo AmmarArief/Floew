@@ -20,6 +20,8 @@ public final class SettingsStore {
     /// `LayoutEngine` matches windows against both frames so a re-apply after
     /// the Dock hops keeps every window in its slot. See `TilingFrame`.
     public private(set) var dockReserveAllDisplays: Bool
+    /// Display language preference (`en` by default; switchable live to `id`).
+    public private(set) var language: AppLanguage
     private let fileURL: URL
     private var observers: [UUID: () -> Void] = [:]
 
@@ -34,12 +36,14 @@ public final class SettingsStore {
             self.dragSwap = decoded.dragSwap
             self.diagnosticsEnabled = decoded.diagnosticsEnabled
             self.dockReserveAllDisplays = decoded.dockReserveAllDisplays
+            self.language = decoded.language
             if decoded.needsRewrite { try persist() }
         } else {
             self.animation = .default
             self.dragSwap = .default
             self.diagnosticsEnabled = true
             self.dockReserveAllDisplays = false
+            self.language = .default
             try persist()
         }
     }
@@ -68,6 +72,12 @@ public final class SettingsStore {
         for h in observers.values { h() }
     }
 
+    public func setLanguage(_ value: AppLanguage) throws {
+        language = value
+        try persist()
+        for h in observers.values { h() }
+    }
+
     public func onChange(_ handler: @escaping () -> Void) -> Cancellable {
         let token = UUID()
         observers[token] = handler
@@ -80,7 +90,8 @@ public final class SettingsStore {
             animation: animation,
             dragSwap: dragSwap,
             diagnosticsEnabled: diagnosticsEnabled,
-            dockReserveAllDisplays: dockReserveAllDisplays
+            dockReserveAllDisplays: dockReserveAllDisplays,
+            language: language
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -102,6 +113,7 @@ public final class SettingsStore {
             return Decoded(animation: v5.animation, dragSwap: v5.dragSwap,
                            diagnosticsEnabled: v5.diagnosticsEnabled,
                            dockReserveAllDisplays: v5.dockReserveAllDisplays,
+                           language: v5.language ?? .default,
                            needsRewrite: false)
         case 4:
             let v4 = try JSONDecoder().decode(StoredFile.self, from: data)
@@ -111,23 +123,29 @@ public final class SettingsStore {
             // frames instead. Turning it back on sticks from v5 onward.
             return Decoded(animation: v4.animation, dragSwap: v4.dragSwap,
                            diagnosticsEnabled: v4.diagnosticsEnabled,
-                           dockReserveAllDisplays: false, needsRewrite: true)
+                           dockReserveAllDisplays: false,
+                           language: v4.language ?? .default,
+                           needsRewrite: true)
         case 3:
             let v3 = try JSONDecoder().decode(StoredFileV3.self, from: data)
             return Decoded(animation: v3.animation, dragSwap: v3.dragSwap,
                            diagnosticsEnabled: v3.diagnosticsEnabled,
-                           dockReserveAllDisplays: false, needsRewrite: true)
+                           dockReserveAllDisplays: false,
+                           language: .default,
+                           needsRewrite: true)
         case 2:
             let v2 = try JSONDecoder().decode(StoredFileV2.self, from: data)
             // Default V0.6 diagnostics ON for upgraded users — they can
             // still opt out via the AboutTab toggle.
             return Decoded(animation: v2.animation, dragSwap: v2.dragSwap,
                            diagnosticsEnabled: true, dockReserveAllDisplays: false,
+                           language: .default,
                            needsRewrite: true)
         case 1:
             let v1 = try JSONDecoder().decode(StoredFileV1.self, from: data)
             return Decoded(animation: v1.animation, dragSwap: .default,
                            diagnosticsEnabled: true, dockReserveAllDisplays: false,
+                           language: .default,
                            needsRewrite: true)
         default:
             guard versionProbe.version > currentVersion else {
@@ -150,6 +168,7 @@ public final class SettingsStore {
                 dragSwap: future.dragSwap ?? .default,
                 diagnosticsEnabled: future.diagnosticsEnabled ?? true,
                 dockReserveAllDisplays: future.dockReserveAllDisplays ?? false,
+                language: future.language ?? .default,
                 needsRewrite: false
             )
         }
@@ -164,6 +183,7 @@ public final class SettingsStore {
         let dragSwap: DragSwapConfig
         let diagnosticsEnabled: Bool
         let dockReserveAllDisplays: Bool
+        let language: AppLanguage
         let needsRewrite: Bool
     }
 
@@ -173,6 +193,7 @@ public final class SettingsStore {
         let dragSwap: DragSwapConfig
         let diagnosticsEnabled: Bool
         let dockReserveAllDisplays: Bool
+        let language: AppLanguage?
     }
 
     /// Every field optional, so a file from a future schema still yields
@@ -182,6 +203,7 @@ public final class SettingsStore {
         let dragSwap: DragSwapConfig?
         let diagnosticsEnabled: Bool?
         let dockReserveAllDisplays: Bool?
+        let language: AppLanguage?
     }
 
     private struct StoredFileV3: Codable {

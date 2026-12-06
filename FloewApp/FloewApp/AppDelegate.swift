@@ -183,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// onboarding without having to fish in the menu bar.
     @MainActor
     private lazy var firstLaunchWindow: FirstLaunchWindowController = {
-        let c = FirstLaunchWindowController()
+        let c = FirstLaunchWindowController(settingsVM: settingsVM)
         c.onOpenSettings = { [weak self] in self?.openSettings() }
         c.afterDismiss = { [weak self] in
             self?.openOnboardingIfMissingAX()

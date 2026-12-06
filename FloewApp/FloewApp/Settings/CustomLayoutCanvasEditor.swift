@@ -28,31 +28,37 @@ import FloewCore
 ///   menu. The seam handle has a 12pt hit area so it remains grabbable even
 ///   when the visible stripe is at an extreme position.
 struct CustomLayoutCanvasEditor: View {
+    @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @Binding var draft: CustomLayout
     var onSubmitName: () -> Void = {}
+
+    private var lang: AppLanguage { settingsVM.language }
 
     var body: some View {
         SettingsScrollPage {
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Custom Layout")
+                SettingsSectionHeading(lang.t("Custom Layout", id: "Layout Kustom"))
 
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            Text("Name")
+                            Text(lang.t("Name", id: "Nama"))
                                 .font(.system(size: 13, weight: .medium))
                                 .frame(width: 90, alignment: .leading)
-                            TextField("layouts.editor.name", text: $draft.name)
+                            TextField(lang.t("Layout name", id: "Nama layout"), text: $draft.name)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit(onSubmitName)
                         }
 
                         HStack {
-                            Text("layouts.custom.canvas_hint")
+                            Text(lang.t(
+                                "Click + inside any slot to split or remove. Drag any divider line to resize.",
+                                id: "Klik + di dalam slot untuk membagi atau menghapus. Tarik garis pemisah untuk mengubah ukuran."
+                            ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(String(format: String(localized: "layouts.custom.slot_count"), currentTree.slotCount))
+                            Text("\(currentTree.slotCount) \(lang.t(currentTree.slotCount == 1 ? "slot" : "slots", id: "slot"))")
                                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
@@ -64,7 +70,7 @@ struct CustomLayoutCanvasEditor: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading("Interactive Canvas")
+                SettingsSectionHeading(lang.t("Interactive Canvas", id: "Kanvas Interaktif"))
 
                 SettingsCard(padding: 14) {
                     canvas

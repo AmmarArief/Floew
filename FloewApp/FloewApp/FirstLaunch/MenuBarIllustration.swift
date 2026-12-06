@@ -1,10 +1,12 @@
 import SwiftUI
+import FloewCore
 
 /// Sleek miniature macOS menu bar spotlight used inside `FirstLaunchView`.
 ///
 /// Highlights Floew's menu bar icon and shows an anchored mini popover callout
 /// with a top caret directly beneath it, visually teaching where Floew lives.
 struct MenuBarIllustration: View {
+    var language: AppLanguage = .english
     private static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
     var body: some View {
@@ -61,7 +63,7 @@ struct MenuBarIllustration: View {
                             Circle()
                                 .fill(Self.accentBlue)
                                 .frame(width: 6, height: 6)
-                            Text("Click here anytime")
+                            Text(language.t("Click here anytime", id: "Klik di sini kapan saja"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.primary.opacity(0.92))
                         }

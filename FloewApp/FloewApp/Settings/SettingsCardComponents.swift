@@ -1,4 +1,5 @@
 import SwiftUI
+import FloewCore
 
 /// Shared visual language for all Floew Settings tabs: subtle dark translucent
 /// grouped cards, consistent spacing, switch rows, and pill action buttons.
@@ -168,6 +169,7 @@ enum SettingsAutoSaveStatus: Equatable {
 /// brief green "Saved" confirmation, or error state.
 struct SettingsAutoSaveBadge: View {
     let status: SettingsAutoSaveStatus
+    var language: AppLanguage = .english
 
     var body: some View {
         Group {
@@ -176,7 +178,7 @@ struct SettingsAutoSaveBadge: View {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle")
                         .font(.system(size: 11))
-                    Text("Auto-save")
+                    Text(language.t("Auto-save", id: "Simpan otomatis"))
                         .font(.system(size: 11, weight: .medium))
                 }
                 .foregroundStyle(.tertiary)
@@ -184,7 +186,7 @@ struct SettingsAutoSaveBadge: View {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(.system(size: 10.5))
-                    Text("Saving…")
+                    Text(language.t("Saving…", id: "Menyimpan…"))
                         .font(.system(size: 11, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
@@ -192,7 +194,7 @@ struct SettingsAutoSaveBadge: View {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 11))
-                    Text("Saved")
+                    Text(language.t("Saved", id: "Tersimpan"))
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Color(red: 0.22, green: 0.78, blue: 0.44))
@@ -206,7 +208,7 @@ struct SettingsAutoSaveBadge: View {
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
-                    Text("Not saved")
+                    Text(language.t("Not saved", id: "Gagal disimpan"))
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(.red)
@@ -221,5 +223,57 @@ struct SettingsAutoSaveBadge: View {
         }
         .fixedSize()
         .animation(.easeInOut(duration: 0.16), value: status)
+    }
+}
+
+/// Two-option segmented switcher for `English` / `Bahasa Indonesia`.
+/// Compact mode renders `EN | ID` for tight spaces (popover Controls, sidebar);
+/// full mode renders `English | Bahasa Indonesia` for Settings cards.
+struct LanguageSegmentedControl: View {
+    enum Style {
+        case compact
+        case full
+    }
+
+    let selection: AppLanguage
+    var style: Style = .compact
+    let onSelect: (AppLanguage) -> Void
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(AppLanguage.allCases) { option in
+                let isSelected = selection == option
+                Button {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        onSelect(option)
+                    }
+                } label: {
+                    Text(style == .compact ? option.shortCode : option.displayName)
+                        .font(.system(
+                            size: style == .compact ? 10.5 : 11.5,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(isSelected ? .white : .primary.opacity(0.78))
+                        .padding(.horizontal, style == .compact ? 9 : 12)
+                        .padding(.vertical, style == .compact ? 4 : 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: style == .compact ? 6 : 7, style: .continuous)
+                                .fill(isSelected ? SettingsTheme.accentBlue : Color.clear)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: style == .compact ? 6 : 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help(option.displayName)
+            }
+        }
+        .padding(2.5)
+        .background(
+            RoundedRectangle(cornerRadius: style == .compact ? 8 : 9, style: .continuous)
+                .fill(Color.primary.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: style == .compact ? 8 : 9, style: .continuous)
+                .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+        )
     }
 }
