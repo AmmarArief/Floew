@@ -104,8 +104,6 @@ public struct AnimatedOutcomePayload: Codable, Sendable, Equatable {
         self.setFrameFailures = setFrameFailures
         self.endReason = endReason
     }
-
-    public var completedNormally: Bool { endReason == .normal }
 }
 
 public struct WorkspaceStepPayload: Codable, Sendable, Equatable {
