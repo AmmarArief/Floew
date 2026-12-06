@@ -204,36 +204,35 @@ struct OnboardingView: View {
                     .buttonStyle(.plain)
 
                     if showTroubleshooting {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(lang.t(
-                                "After a reinstall or local rebuild, macOS can keep a stale entry. Run this command in Terminal, then quit and reopen Floew:",
-                                id: "Setelah install ulang atau build lokal baru, macOS kadang menyimpan entri lama. Jalankan perintah ini di Terminal, lalu keluar dan buka lagi Floew:"
+                                "After an update or rebuild, macOS can hold onto an outdated signature. Reset the stale entry and reopen Floew in one click, then turn the switch back on:",
+                                id: "Setelah update atau build baru, macOS kadang masih menyimpan tanda tangan lama. Reset entri lama dan buka ulang Floew dalam satu klik, lalu nyalakan lagi sakelarnya:"
                             ))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
 
                             HStack(spacing: 8) {
-                                Text(resetCommand)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .textSelection(.enabled)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .fill(Color.primary.opacity(0.08))
-                                    )
+                                OnboardingSecondaryButton(
+                                    title: lang.t("Reset & Reopen Floew", id: "Reset & Buka Ulang Floew"),
+                                    systemImage: "arrow.triangle.2.circlepath",
+                                    compact: true
+                                ) {
+                                    resetAndRelaunch()
+                                }
 
                                 OnboardingSecondaryButton(
                                     title: showCopiedLabel
                                         ? lang.t("Copied", id: "Tersalin")
-                                        : lang.t("Copy", id: "Salin"),
+                                        : lang.t("Copy command", id: "Salin perintah"),
                                     systemImage: showCopiedLabel ? "checkmark" : "doc.on.doc",
                                     compact: true
                                 ) {
                                     copyResetCommand()
                                 }
+
+                                Spacer()
                             }
                         }
                         .padding(12)
@@ -312,6 +311,24 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 1.5)
         }
+    }
+
+    private func resetAndRelaunch() {
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.ammar.Floew"
+        let appPath = Bundle.main.bundleURL.path
+
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", bundleID]
+        try? reset.run()
+        reset.waitUntilExit()
+
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+        reopen.arguments = ["-c", "sleep 0.6; /usr/bin/open \"$1\"", "_", appPath]
+        try? reopen.run()
+
+        NSApplication.shared.terminate(nil)
     }
 
     private func copyResetCommand() {
