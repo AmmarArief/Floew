@@ -23,7 +23,8 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 18) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 18) {
                 // MARK: Hero Identity
                 VStack(spacing: 12) {
                     ZStack(alignment: .bottomTrailing) {
@@ -251,6 +252,7 @@ struct OnboardingView: View {
             .padding(.horizontal, 26)
             .padding(.top, 30)
             .padding(.bottom, 18)
+            }
 
             Divider()
                 .opacity(0.35)
@@ -284,8 +286,7 @@ struct OnboardingView: View {
             .padding(.vertical, 14)
             .background(Color.primary.opacity(0.025))
         }
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 500, height: 550)
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 6)
         .onAppear {

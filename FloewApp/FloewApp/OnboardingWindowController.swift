@@ -23,7 +23,12 @@ final class OnboardingWindowController {
             .background(OnboardingBackdrop().ignoresSafeArea())
 
             let host = NSHostingController(rootView: view)
-            host.sizingOptions = [.preferredContentSize]
+            // Keep AppKit in control of this window's frame. On macOS 26 Tahoe,
+            // combining `.preferredContentSize` with `.fullSizeContentView` +
+            // `NSVisualEffectView().ignoresSafeArea()` triggers an infinite
+            // `_postWindowNeedsUpdateConstraints` loop whenever SwiftUI text
+            // changes height (e.g. toggling English <-> Indonesian).
+            host.sizingOptions = []
 
             let w = NSWindow(contentViewController: host)
             w.title = "Floew"
@@ -33,6 +38,7 @@ final class OnboardingWindowController {
             w.isMovableByWindowBackground = true
             w.isOpaque = false
             w.backgroundColor = .clear
+            w.setContentSize(NSSize(width: 500, height: 550))
             w.center()
             w.isReleasedWhenClosed = false
             window = w
@@ -44,6 +50,7 @@ final class OnboardingWindowController {
 
     func hide() {
         window?.orderOut(nil)
+        window = nil
     }
 }
 
