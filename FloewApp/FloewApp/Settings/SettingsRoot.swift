@@ -2,11 +2,41 @@ import Combine
 import SwiftUI
 import FloewCore
 
-/// Shared tab state so the menu bar popover can jump straight to a specific
-/// Settings tab (e.g. "Manage layouts in Settings" → `.layouts`).
+/// Shared tab state with Back / Forward navigation history so the Settings
+/// toolbar supports native `<` / `>` browsing and popover deep-links.
 @MainActor
 final class SettingsNavigation: ObservableObject {
-    @Published var selectedTab: SettingsRoot.Tab = .general
+    @Published var selectedTab: SettingsRoot.Tab = .general {
+        didSet {
+            guard !isNavigatingHistory, oldValue != selectedTab else { return }
+            backStack.append(oldValue)
+            forwardStack.removeAll()
+        }
+    }
+
+    @Published private(set) var backStack: [SettingsRoot.Tab] = []
+    @Published private(set) var forwardStack: [SettingsRoot.Tab] = []
+
+    private var isNavigatingHistory = false
+
+    var canGoBack: Bool { !backStack.isEmpty }
+    var canGoForward: Bool { !forwardStack.isEmpty }
+
+    func goBack() {
+        guard let previous = backStack.popLast() else { return }
+        forwardStack.append(selectedTab)
+        isNavigatingHistory = true
+        selectedTab = previous
+        isNavigatingHistory = false
+    }
+
+    func goForward() {
+        guard let next = forwardStack.popLast() else { return }
+        backStack.append(selectedTab)
+        isNavigatingHistory = true
+        selectedTab = next
+        isNavigatingHistory = false
+    }
 }
 
 /// Root view of the Settings window. Grouped sidebar navigation with live search:
@@ -97,8 +127,9 @@ struct SettingsRoot: View {
         NavigationSplitView {
             VStack(spacing: 6) {
                 sidebarSearchField
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                     .padding(.top, 8)
+                    .padding(.bottom, 2)
 
                 List(selection: $navigation.selectedTab) {
                     let essentials = Self.essentialsTabs.filter(matchesSearch)
@@ -153,8 +184,8 @@ struct SettingsRoot: View {
                 .padding(.top, 6)
                 .padding(.bottom, 12)
             }
-            .navigationSplitViewColumnWidth(min: 222, ideal: 236, max: 272)
-            .toolbar(removing: .sidebarToggle)
+            .frame(minWidth: 224)
+            .navigationSplitViewColumnWidth(min: 228, ideal: 244, max: 280)
         } detail: {
             Group {
                 switch navigation.selectedTab {
@@ -200,19 +231,11 @@ struct SettingsRoot: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .modifier(DetailTabChrome(
                 title: lang.t("Floew Settings", id: "Pengaturan Floew"),
-                needsUnifiedToolbarPlaceholder: !tabHasOwnToolbar(navigation.selectedTab)
+                navigation: navigation,
+                lang: lang
             ))
         }
         .navigationSplitViewStyle(.balanced)
-    }
-
-    private func tabHasOwnToolbar(_ tab: Tab) -> Bool {
-        switch tab {
-        case .workspaces, .layouts:
-            return true
-        case .general, .interaction, .keepAwake, .hotkeys, .advanced, .about, .whatsNew:
-            return false
-        }
     }
 
     private func sidebarRow(_ tab: Tab) -> some View {
@@ -228,71 +251,68 @@ struct SettingsRoot: View {
     private var sidebarSearchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11.5))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
             TextField(lang.t("Search settings", id: "Cari pengaturan"), text: $searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
+                .frame(maxWidth: .infinity, alignment: .leading)
             if !searchQuery.isEmpty {
                 Button {
                     searchQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.07))
+            Capsule()
+                .fill(Color.primary.opacity(0.075))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+            Capsule()
+                .stroke(Color.primary.opacity(0.11), lineWidth: 0.75)
         )
     }
 }
 
 private struct DetailTabChrome: ViewModifier {
     let title: String
-    let needsUnifiedToolbarPlaceholder: Bool
+    @ObservedObject var navigation: SettingsNavigation
+    let lang: AppLanguage
 
     func body(content: Content) -> some View {
+        let base = content
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItemGroup(placement: .navigation) {
+                    Button {
+                        navigation.goBack()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .disabled(!navigation.canGoBack)
+                    .help(lang.t("Back", id: "Kembali"))
+
+                    Button {
+                        navigation.goForward()
+                    } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .disabled(!navigation.canGoForward)
+                    .help(lang.t("Forward", id: "Maju"))
+                }
+            }
+
         if #available(macOS 26.0, *) {
-            content
-                .navigationTitle(title)
-                .scrollContentBackground(.hidden)
-                .toolbar {
-                    if needsUnifiedToolbarPlaceholder {
-                        // Keep the unified NSToolbar mounted on tabs without
-                        // toolbar buttons so macOS 26 keeps the sidebar merged
-                        // seamlessly behind the close/minimize/zoom controls.
-                        ToolbarItem(placement: .primaryAction) {
-                            Color.clear
-                                .frame(width: 1, height: 1)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                }
+            base.scrollContentBackground(.hidden)
         } else {
-            content
-                .navigationTitle(title)
-                .toolbar {
-                    if needsUnifiedToolbarPlaceholder {
-                        ToolbarItem(placement: .automatic) {
-                            Color.clear
-                                .frame(width: 1, height: 1)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                }
+            base
         }
     }
 }
