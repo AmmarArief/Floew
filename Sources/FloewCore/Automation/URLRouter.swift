@@ -34,7 +34,20 @@ public enum URLRouter {
         case "workspace":
             guard let raw = segments.first else { return .failure(.missingIdentifier) }
             let id = parseIdentifier(raw)
-            return .success(.activateWorkspace(id: makeWorkspaceID(id), force: force))
+            // Grammar: floew://workspace/<identifier>[/<action>]
+            // A lone identifier keeps the original activate behavior; a single
+            // trailing action selects the window-position memory commands.
+            // Anything longer is not a route we understand.
+            let workspaceID = makeWorkspaceID(id)
+            guard segments.count > 1 else {
+                return .success(.activateWorkspace(id: workspaceID, force: force))
+            }
+            guard segments.count == 2 else { return .failure(.unknownRoute) }
+            switch segments[1].lowercased() {
+            case "stop":    return .success(.stopAndSaveWorkspace(workspaceID))
+            case "capture": return .success(.captureWorkspacePositions(workspaceID))
+            default:        return .failure(.unknownRoute)
+            }
 
         case "layout":
             guard let raw = segments.first else { return .failure(.missingIdentifier) }

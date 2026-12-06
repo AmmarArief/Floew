@@ -6,6 +6,11 @@ import Foundation
 public enum AutomationCommand: Equatable, Sendable {
     case applyLayout(id: LayoutIdentifier, force: Bool, screen: ScreenSelector)
     case activateWorkspace(id: WorkspaceIdentifier, force: Bool)
+    /// Snapshots every open window of the workspace's apps, persists the
+    /// frames, enables `rememberWindowPositions`, then gently quits the apps.
+    case stopAndSaveWorkspace(WorkspaceIdentifier)
+    /// Snapshots and persists the workspace's open windows without quitting.
+    case captureWorkspacePositions(WorkspaceIdentifier)
     case listWorkspaces
     case toggleFreeMode
     case setFreeMode(enabled: Bool)
