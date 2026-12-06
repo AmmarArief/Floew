@@ -80,55 +80,62 @@ struct LayoutEditorView: View {
             }
 
             // MARK: Preview Card
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SettingsSectionHeading(lang.t("Screen Preview", id: "Pratinjau Layar"))
-                    Spacer()
-                    let slotCount = draft.template.slots(proportions: draft.slotProportions).count
-                    Text("\(slotCount) \(lang.t(slotCount == 1 ? "slot" : "slots", id: "slot"))")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
+            screenPreviewCard
+        }
+    }
 
-                SettingsCard(padding: 14) {
-                    GeometryReader { geo in
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.primary.opacity(0.05))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
-                                )
+    private var screenPreviewCard: some View {
+        let slots = draft.template.slots(proportions: draft.slotProportions)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SettingsSectionHeading(lang.t("Screen Preview", id: "Pratinjau Layar"))
+                Spacer()
+                Text("\(slots.count) \(lang.t(slots.count == 1 ? "slot" : "slots", id: "slot"))")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
 
-                            let slots = draft.template.slots(proportions: draft.slotProportions)
-                            ForEach(Array(slots.enumerated()), id: \.offset) { idx, slot in
-                                let r = slot.rect
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(SettingsTheme.accentBlue.opacity(0.16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .strokeBorder(SettingsTheme.accentBlue.opacity(0.85), lineWidth: 1.5)
-                                    )
-                                    .overlay(
-                                        Text("\(idx + 1)")
-                                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(.primary.opacity(0.75))
-                                    )
-                                    .frame(
-                                        width: max(0, geo.size.width * r.width - 8),
-                                        height: max(0, geo.size.height * r.height - 8)
-                                    )
-                                    .position(
-                                        x: geo.size.width * (r.minX + r.width / 2),
-                                        y: geo.size.height * (r.minY + r.height / 2)
-                                    )
-                            }
+            SettingsCard(padding: 14) {
+                GeometryReader { geo in
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+                            )
+
+                        ForEach(Array(slots.enumerated()), id: \.offset) { idx, slot in
+                            slotPreviewTile(index: idx, slot: slot, containerSize: geo.size)
                         }
                     }
-                    .frame(height: 250)
                 }
+                .frame(height: 250)
             }
         }
+    }
+
+    private func slotPreviewTile(index: Int, slot: Slot, containerSize: CGSize) -> some View {
+        let r = slot.rect
+        let tileWidth = max(0, containerSize.width * r.width - 8)
+        let tileHeight = max(0, containerSize.height * r.height - 8)
+        let centerX = containerSize.width * (r.minX + r.width / 2)
+        let centerY = containerSize.height * (r.minY + r.height / 2)
+        let label = "\(index + 1)"
+
+        return RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(SettingsTheme.accentBlue.opacity(0.16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(SettingsTheme.accentBlue.opacity(0.85), lineWidth: 1.5)
+            )
+            .overlay(
+                Text(label)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.primary.opacity(0.75))
+            )
+            .frame(width: tileWidth, height: tileHeight)
+            .position(x: centerX, y: centerY)
     }
 
     private func displayName(_ tpl: LayoutTemplate) -> String {
