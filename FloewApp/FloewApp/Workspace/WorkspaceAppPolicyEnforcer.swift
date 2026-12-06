@@ -30,7 +30,8 @@ final class WorkspaceAppPolicyEnforcer: WorkspaceAppPolicyEnforcing {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.enforceActiveWorkspace() }
+                guard let self else { return }
+                Task { @MainActor in self.enforceActiveWorkspace() }
             }
         )
         notificationTokens.append(
@@ -39,7 +40,8 @@ final class WorkspaceAppPolicyEnforcer: WorkspaceAppPolicyEnforcing {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.enforceActiveWorkspace() }
+                guard let self else { return }
+                Task { @MainActor in self.enforceActiveWorkspace() }
             }
         )
         storeToken = workspaceStore.onChange { [weak self] in

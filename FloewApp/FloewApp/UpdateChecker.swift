@@ -80,7 +80,8 @@ final class UpdateChecker: ObservableObject {
 
         periodicTimer?.invalidate()
         periodicTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkIfDue() }
+            guard let self else { return }
+            Task { @MainActor in self.checkIfDue() }
         }
 
         if let wakeObserver {
@@ -91,7 +92,8 @@ final class UpdateChecker: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.checkIfDue() }
+            guard let self else { return }
+            Task { @MainActor in self.checkIfDue() }
         }
     }
 

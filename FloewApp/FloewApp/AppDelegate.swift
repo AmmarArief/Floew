@@ -131,7 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             layoutStore: layoutStore,
             workspaceStore: workspaceStore,
             settingsStore: settingsStore,
-            controller: diagnostics
+            controller: diagnostics,
+            processRunner: RealProcessRunner()
         )
         do {
             try await exporter.export(to: url)
