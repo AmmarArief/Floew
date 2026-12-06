@@ -93,6 +93,19 @@ final class KeepAwakeController: KeepAwakeManaging {
         }
         workspaceObservers.removeAll()
 
+        let wakeToken = workspaceCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.environment = self.captureEnvironment(isScreenLocked: self.environment.isScreenLocked)
+                self.handleEnvironmentChanged()
+            }
+        }
+        workspaceObservers.append(wakeToken)
+
         let distributedCenter = DistributedNotificationCenter.default()
         for token in distributedObservers {
             distributedCenter.removeObserver(token)
@@ -255,11 +268,13 @@ final class KeepAwakeController: KeepAwakeManaging {
 
         guard countdownTimer == nil else { return }
         lastTickDate = Date()
-        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.handleCountdownTick()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        countdownTimer = timer
     }
 
     private func handleCountdownTick() {
@@ -288,11 +303,13 @@ final class KeepAwakeController: KeepAwakeManaging {
 
         pointerNudgeTimer?.invalidate()
         activePointerInterval = interval
-        pointerNudgeTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.performSubtlePointerNudge()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        pointerNudgeTimer = timer
     }
 
     private func performSubtlePointerNudge() {
@@ -351,6 +368,19 @@ final class KeepAwakeController: KeepAwakeManaging {
             workspaceObservers.append(token)
         }
 
+        let wakeToken = workspaceCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.environment = self.captureEnvironment(isScreenLocked: self.environment.isScreenLocked)
+                self.handleEnvironmentChanged()
+            }
+        }
+        workspaceObservers.append(wakeToken)
+
         let distributedCenter = DistributedNotificationCenter.default()
         let lockToken = distributedCenter.addObserver(
             forName: Notification.Name("com.apple.screenIsLocked"),
@@ -375,11 +405,13 @@ final class KeepAwakeController: KeepAwakeManaging {
 
     private func startPowerPolling() {
         powerPollTimer?.invalidate()
-        powerPollTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 10.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshPowerState()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        powerPollTimer = timer
     }
 
     private func refreshPowerState() {
@@ -424,7 +456,7 @@ final class KeepAwakeController: KeepAwakeManaging {
             return (isOnACPower: true, batteryPercent: nil)
         }
 
-        let providingAC = (IOPSGetProvidingPowerSourceType(info)?.takeRetainedValue() as String?) == (kIOPMACPowerKey as String)
+        let providingAC = (IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?) == (kIOPMACPowerKey as String)
         var isOnAC = providingAC
         var batteryPercent: Int? = nil
         var foundBattery = false

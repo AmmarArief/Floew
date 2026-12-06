@@ -10,6 +10,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let layoutVM: LayoutStoreViewModel
     private let settingsVM: SettingsStoreViewModel
     private let workspaceVM: WorkspaceStoreViewModel
+    private let keepAwakeController: KeepAwakeController
     private let updateChecker: UpdateChecker
     private let navigation = SettingsNavigation()
 
@@ -17,6 +18,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         layoutVM: LayoutStoreViewModel,
         settingsVM: SettingsStoreViewModel,
         workspaceVM: WorkspaceStoreViewModel,
+        keepAwakeController: KeepAwakeController,
         updateChecker: UpdateChecker,
         calendarPermissionRequester: @escaping () async -> Bool,
         reopenWelcome: @escaping () -> Void,
@@ -26,6 +28,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.layoutVM = layoutVM
         self.settingsVM = settingsVM
         self.workspaceVM = workspaceVM
+        self.keepAwakeController = keepAwakeController
         self.updateChecker = updateChecker
         let host = NSHostingController(
             rootView: SettingsRoot(
@@ -38,6 +41,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 .environmentObject(layoutVM)
                 .environmentObject(settingsVM)
                 .environmentObject(workspaceVM)
+                .environmentObject(keepAwakeController)
                 .environmentObject(updateChecker)
                 .modifier(WindowBackdrop())
         )

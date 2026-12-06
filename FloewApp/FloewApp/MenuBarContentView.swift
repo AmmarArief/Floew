@@ -11,6 +11,7 @@ struct MenuBarContentView: View {
     private enum MenuTab: String, CaseIterable, Identifiable {
         case fastLaunch
         case layouts
+        case awake
         case controls
 
         var id: String { rawValue }
@@ -19,6 +20,7 @@ struct MenuBarContentView: View {
             switch self {
             case .fastLaunch: return "play.square.stack.fill"
             case .layouts:    return "rectangle.split.2x2"
+            case .awake:      return "sun.max.fill"
             case .controls:   return "switch.2"
             }
         }
@@ -27,6 +29,7 @@ struct MenuBarContentView: View {
             switch self {
             case .fastLaunch: return lang.t("Launch", id: "Launch")
             case .layouts:    return lang.t("Layouts", id: "Layout")
+            case .awake:      return lang.t("Awake", id: "Awake")
             case .controls:   return lang.t("Controls", id: "Kontrol")
             }
         }
@@ -35,6 +38,7 @@ struct MenuBarContentView: View {
             switch self {
             case .fastLaunch: return lang.t("Fast Launch presets", id: "Preset Fast Launch")
             case .layouts:    return lang.t("Window Layouts", id: "Tata Letak Jendela")
+            case .awake:      return lang.t("Keep Awake", id: "Keep Awake")
             case .controls:   return lang.t("Quick Controls", id: "Kontrol Cepat")
             }
         }
@@ -43,6 +47,7 @@ struct MenuBarContentView: View {
             switch self {
             case .fastLaunch: return lang.t("FAST LAUNCH", id: "FAST LAUNCH")
             case .layouts:    return lang.t("WINDOW LAYOUTS", id: "TATA LETAK JENDELA")
+            case .awake:      return lang.t("KEEP AWAKE", id: "KEEP AWAKE")
             case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
             }
         }
@@ -58,6 +63,7 @@ struct MenuBarContentView: View {
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
+    @ObservedObject var keepAwakeController: KeepAwakeController
     @ObservedObject var starPrompt: StarPromptTracker
     var onClose: () -> Void = {}
 
@@ -76,7 +82,7 @@ struct MenuBarContentView: View {
                 ungrantedPanel
             }
         }
-        .frame(width: 296)
+        .frame(width: 324)
         .fixedSize(horizontal: false, vertical: true)
         .onExitCommand { closePanel() }
     }
@@ -113,6 +119,16 @@ struct MenuBarContentView: View {
                 switch selectedTab {
                 case .fastLaunch: fastLaunchCard
                 case .layouts:    layoutsCard
+                case .awake:
+                    KeepAwakePopoverCard(
+                        controller: keepAwakeController,
+                        config: keepAwakeBinding,
+                        language: lang,
+                        onOpenSettings: {
+                            closePanel()
+                            appDelegate.openSettings(tab: .keepAwake)
+                        }
+                    )
                 case .controls:   controlsCard
                 }
             }
@@ -149,6 +165,9 @@ struct MenuBarContentView: View {
                     label: tab.label(in: lang),
                     tooltip: tab.tooltip(in: lang),
                     isSelected: selectedTab == tab,
+                    activeDotColor: tab == .awake && keepAwakeController.isActive
+                        ? settingsStore.keepAwake.activeIconColor.swiftUIColor
+                        : nil,
                     namespace: tabIndicatorNS
                 ) {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -986,6 +1005,13 @@ struct MenuBarContentView: View {
         )
     }
 
+    private var keepAwakeBinding: Binding<KeepAwakeConfig> {
+        Binding(
+            get: { settingsStore.keepAwake },
+            set: { settingsStore.setKeepAwake($0) }
+        )
+    }
+
     private func closePanel() {
         onClose()
     }
@@ -1089,6 +1115,7 @@ private struct TabBarSegmentButton: View {
     let label: String
     let tooltip: String
     let isSelected: Bool
+    var activeDotColor: Color? = nil
     let namespace: Namespace.ID
     let action: () -> Void
 
@@ -1106,11 +1133,19 @@ private struct TabBarSegmentButton: View {
                         .fill(Color.primary.opacity(0.07))
                 }
 
-                HStack(spacing: 4.5) {
-                    Image(systemName: systemName)
-                        .font(.system(size: 11, weight: .semibold))
+                HStack(spacing: 4) {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: systemName)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        if let dotColor = activeDotColor {
+                            Circle()
+                                .fill(dotColor)
+                                .frame(width: 5, height: 5)
+                                .offset(x: 2.5, y: -1.5)
+                        }
+                    }
                     Text(label)
-                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
                         .lineLimit(1)
                 }
                 .foregroundStyle(

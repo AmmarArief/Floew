@@ -71,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     private var menuBarController: MenuBarPopoverController?
 
+    /// Keep Awake power-assertion and automation controller.
+    @MainActor
+    lazy var keepAwakeController: KeepAwakeController = KeepAwakeController(settingsStore: settingsStore)
+
     /// Single shared instance — re-shown on subsequent "Settings…" clicks
     /// rather than recreated, so view-model state survives close/reopen.
     @MainActor
@@ -79,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             layoutVM: layoutVM,
             settingsVM: settingsVM,
             workspaceVM: workspaceVM,
+            keepAwakeController: keepAwakeController,
             updateChecker: updateChecker,
             calendarPermissionRequester: { [weak self] in
                 guard let watcher = self?.triggerSupervisor?.calendar else { return false }
@@ -288,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         // Starts permission polling + notification helper + hotkey registrar.
         coordinator.start()
+        keepAwakeController.startMonitoring()
 
         // Install centered menu bar status item + NSPopover.
         self.menuBarController = MenuBarPopoverController(
@@ -296,6 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             workspaceStore: workspaceVM,
             layoutStore: layoutVM,
             settingsStore: settingsVM,
+            keepAwakeController: keepAwakeController,
             starPrompt: starPrompt,
             updateChecker: updateChecker,
             updateInstaller: updateInstaller
@@ -364,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        keepAwakeController.cleanupOnTerminate()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()
     }

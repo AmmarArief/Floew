@@ -167,7 +167,8 @@ struct AdvancedTab: View {
             dragSwap: settingsVM.dragSwap,
             dockReserveAllDisplays: settingsVM.dockReserveAllDisplays,
             diagnosticsEnabled: settingsVM.diagnosticsEnabled,
-            language: settingsVM.language
+            language: settingsVM.language,
+            keepAwake: settingsVM.keepAwake
         )
         do {
             let data = try archive.encodedJSON()
@@ -202,6 +203,9 @@ struct AdvancedTab: View {
             try settingsVM.store.setDockReserveAllDisplays(archive.dockReserveAllDisplays)
             if let importedLang = archive.language {
                 try settingsVM.store.setLanguage(importedLang)
+            }
+            if let importedKeepAwake = archive.keepAwake {
+                try settingsVM.store.setKeepAwake(importedKeepAwake)
             }
             Task { await settingsVM.setDiagnosticsEnabled(archive.diagnosticsEnabled) }
             statusBanner = (

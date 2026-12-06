@@ -164,7 +164,7 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
             Text(
                 language.t(
                     "Default: \(config.defaultDuration.displayLabel(in: language))",
-                    id: "Default: \(config.defaultDuration.displayLabel(in: language))"
+                    id: "Bawaan: \(config.defaultDuration.displayLabel(in: language))"
                 )
             )
             .font(.system(size: 10.5, weight: .medium))
