@@ -2,6 +2,11 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.2] - 2026-12-06
+
+### Changed
+- Matched the menu bar popover's **Update available** banner, update progress bar, and Settings update status tint to the red menu bar update indicator (`#E63B35` / `#F5453B`).
+
 ## [1.1.1] - 2026-12-06
 
 ### Added

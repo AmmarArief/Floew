@@ -579,7 +579,7 @@ struct GeneralTab: View {
                                 .font(.system(size: 13, weight: .semibold))
                             Text(updateStatusText)
                                 .font(.system(size: 11.5))
-                                .foregroundStyle(updateChecker.availableVersion != nil ? SettingsTheme.accentBlue : .secondary)
+                                .foregroundStyle(updateChecker.availableVersion != nil ? Color(red: 0.96, green: 0.27, blue: 0.23) : .secondary)
                         }
 
                         Spacer(minLength: 10)

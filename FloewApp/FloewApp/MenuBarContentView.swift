@@ -743,7 +743,7 @@ struct MenuBarContentView: View {
                         .fill(Color.primary.opacity(0.14))
                         .frame(height: 4.5)
                     Capsule()
-                        .fill(Color(red: 0.20, green: 0.52, blue: 1.0))
+                        .fill(Color(red: 0.96, green: 0.27, blue: 0.23))
                         .frame(width: fillWidth, height: 4.5)
                         .animation(.easeOut(duration: 0.16), value: fraction)
                 }
@@ -793,7 +793,7 @@ struct MenuBarContentView: View {
 
                 Text(lang.t("Update", id: "Perbarui"))
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(Self.activePillBlue)
+                    .foregroundStyle(Color(red: 0.90, green: 0.23, blue: 0.21))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(.white))
@@ -802,7 +802,7 @@ struct MenuBarContentView: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(red: 0.16, green: 0.50, blue: 0.98))
+                    .fill(Color(red: 0.90, green: 0.23, blue: 0.21))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
