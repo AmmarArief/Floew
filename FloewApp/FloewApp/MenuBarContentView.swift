@@ -67,6 +67,7 @@ struct MenuBarContentView: View {
     @ObservedObject var starPrompt: StarPromptTracker
     var onClose: () -> Void = {}
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: MenuTab = .fastLaunch
     @State private var inspectedPresetID: UUID?
     @State private var showLayoutOptions: Bool = false
@@ -84,12 +85,26 @@ struct MenuBarContentView: View {
         }
         .frame(width: 324)
         .fixedSize(horizontal: false, vertical: true)
-        .background(
-            settingsStore.general.translucentPopover
-                ? Color.clear
-                : Color(nsColor: .windowBackgroundColor)
-        )
+        .background(popoverBackdrop)
+        .preferredColorScheme(settingsStore.general.appearance.swiftUIColorScheme)
         .onExitCommand { closePanel() }
+    }
+
+    @ViewBuilder
+    private var popoverBackdrop: some View {
+        let isLight = settingsStore.general.appearance == .light
+            || (settingsStore.general.appearance == .system && colorScheme == .light)
+        if settingsStore.general.translucentPopover {
+            if isLight {
+                Color.white.opacity(0.36)
+            } else {
+                Color.clear
+            }
+        } else {
+            isLight
+                ? Color(red: 0.955, green: 0.96, blue: 0.975)
+                : Color(red: 0.115, green: 0.125, blue: 0.155)
+        }
     }
 
     // MARK: - Granted Panel
@@ -1091,6 +1106,7 @@ private enum AppBundleResolver {
 
 private struct PanelCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         content()
@@ -1098,11 +1114,17 @@ private struct PanelCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.055))
+                    .fill(SettingsTheme.surfaceFill(for: colorScheme))
+                    .shadow(
+                        color: SettingsTheme.surfaceShadow(for: colorScheme),
+                        radius: colorScheme == .light ? 5 : 0,
+                        x: 0,
+                        y: colorScheme == .light ? 1.5 : 0
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                    .stroke(SettingsTheme.surfaceStroke(for: colorScheme), lineWidth: 0.75)
             )
     }
 }
@@ -1124,6 +1146,7 @@ private struct TabBarSegmentButton: View {
     let namespace: Namespace.ID
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
 
     var body: some View {
@@ -1131,7 +1154,16 @@ private struct TabBarSegmentButton: View {
             ZStack {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(MenuBarContentView.activePillBlue.opacity(0.24))
+                        .fill(
+                            colorScheme == .light
+                                ? Color.white
+                                : MenuBarContentView.activePillBlue.opacity(0.24)
+                        )
+                        .shadow(
+                            color: colorScheme == .light ? Color.black.opacity(0.08) : Color.clear,
+                            radius: 3,
+                            y: 1
+                        )
                         .matchedGeometryEffect(id: "activeTab", in: namespace)
                 } else if hovering {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -1155,7 +1187,9 @@ private struct TabBarSegmentButton: View {
                 }
                 .foregroundStyle(
                     isSelected
-                        ? Color(red: 0.36, green: 0.66, blue: 1.0)
+                        ? (colorScheme == .light
+                            ? MenuBarContentView.activePillBlue
+                            : Color(red: 0.36, green: 0.66, blue: 1.0))
                         : Color.primary.opacity(0.68)
                 )
             }
@@ -1490,6 +1524,7 @@ private struct FooterPillButton: View {
     let systemName: String
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
 
     var body: some View {
@@ -1505,11 +1540,20 @@ private struct FooterPillButton: View {
             .frame(height: 32)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06))
+                    .fill(
+                        colorScheme == .light
+                            ? (hovering ? Color.white : Color.white.opacity(0.84))
+                            : (hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06))
+                    )
+                    .shadow(
+                        color: colorScheme == .light ? Color.black.opacity(0.045) : Color.clear,
+                        radius: 4,
+                        y: 1
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                    .stroke(SettingsTheme.surfaceStroke(for: colorScheme), lineWidth: 0.75)
             )
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }

@@ -102,6 +102,16 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         .receive(on: DispatchQueue.main)
         .sink { _ in refreshStatus() }
         .store(in: &statusIconCancellables)
+
+        popover.appearance = settingsStore.general.appearance.nsAppearance
+        settingsStore.$general
+            .map(\.appearance)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] appearance in
+                self?.popover.appearance = appearance.nsAppearance
+            }
+            .store(in: &statusIconCancellables)
     }
 
     deinit {
@@ -137,6 +147,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
 
     func open() {
         guard let button = statusItem.button else { return }
+        popover.appearance = settingsStore.general.appearance.nsAppearance
         // Refresh preferred size before presenting so the first frame matches content.
         if let hostingView = popover.contentViewController?.view {
             let fitting = hostingView.fittingSize

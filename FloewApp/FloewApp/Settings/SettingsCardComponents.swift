@@ -1,13 +1,44 @@
+import AppKit
 import SwiftUI
 import FloewCore
 
-/// Shared visual language for all Floew Settings tabs: subtle dark translucent
-/// grouped cards, consistent spacing, switch rows, and pill action buttons.
+extension AppAppearance {
+    var swiftUIColorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light:  return .light
+        case .dark:   return .dark
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light:  return NSAppearance(named: .aqua)
+        case .dark:   return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+/// Shared visual language for all Floew Settings tabs: adapts cleanly between
+/// dark obsidian glass and crisp elevated luminous white cards in Light mode.
 enum SettingsTheme {
     static let accentBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
     static let cardFill = Color.primary.opacity(0.055)
     static let cardStroke = Color.primary.opacity(0.09)
     static let dividerColor = Color.primary.opacity(0.09)
+
+    static func surfaceFill(for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color.white.opacity(0.86) : Color.primary.opacity(0.055)
+    }
+
+    static func surfaceStroke(for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color.black.opacity(0.075) : Color.primary.opacity(0.09)
+    }
+
+    static func surfaceShadow(for scheme: ColorScheme) -> Color {
+        scheme == .light ? Color.black.opacity(0.045) : Color.clear
+    }
 }
 
 struct SettingsScrollPage<Content: View>: View {
@@ -43,6 +74,7 @@ struct SettingsSectionHeading: View {
 struct SettingsCard<Content: View>: View {
     var padding: CGFloat = 16
     @ViewBuilder var content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         content()
@@ -50,11 +82,17 @@ struct SettingsCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(SettingsTheme.cardFill)
+                    .fill(SettingsTheme.surfaceFill(for: colorScheme))
+                    .shadow(
+                        color: SettingsTheme.surfaceShadow(for: colorScheme),
+                        radius: colorScheme == .light ? 6 : 0,
+                        x: 0,
+                        y: colorScheme == .light ? 2 : 0
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(SettingsTheme.cardStroke, lineWidth: 0.75)
+                    .stroke(SettingsTheme.surfaceStroke(for: colorScheme), lineWidth: 0.75)
             )
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import FloewCore
 import SwiftUI
 
@@ -16,6 +17,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let launchAtLogin: LaunchAtLoginController
     private let updateChecker: UpdateChecker
     private let navigation = SettingsNavigation()
+    private var appearanceCancellable: AnyCancellable?
 
     init(
         coordinator: Coordinator,
@@ -79,6 +81,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
         super.init(window: window)
         window.delegate = self
+        window.appearance = settingsVM.general.appearance.nsAppearance
+        appearanceCancellable = settingsVM.$general
+            .map(\.appearance)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] appearance in
+                self?.window?.appearance = appearance.nsAppearance
+            }
     }
 
     required init?(coder: NSCoder) {
@@ -110,19 +120,30 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// stay clear (see `DetailTabChrome` in `SettingsRoot`). No-op on macOS 14/15.
 private struct WindowBackdrop: ViewModifier {
     @EnvironmentObject var settingsVM: SettingsStoreViewModel
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.background {
-                if settingsVM.general.translucentWindows {
-                    VisualEffectBackdrop().ignoresSafeArea()
+        let isLight = settingsVM.general.appearance == .light
+            || (settingsVM.general.appearance == .system && colorScheme == .light)
+
+        content
+            .preferredColorScheme(settingsVM.general.appearance.swiftUIColorScheme)
+            .background {
+                if #available(macOS 26.0, *), settingsVM.general.translucentWindows {
+                    ZStack {
+                        VisualEffectBackdrop()
+                        if isLight {
+                            Color.white.opacity(0.42)
+                        }
+                    }
+                    .ignoresSafeArea()
                 } else {
-                    Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+                    (isLight
+                        ? Color(red: 0.955, green: 0.96, blue: 0.975)
+                        : Color(nsColor: .windowBackgroundColor))
+                        .ignoresSafeArea()
                 }
             }
-        } else {
-            content
-        }
     }
 }
 

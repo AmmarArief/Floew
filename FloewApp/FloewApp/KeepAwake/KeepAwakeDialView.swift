@@ -106,6 +106,7 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
     var diameter: CGFloat = 112
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
     @State private var pulseMuted = false
 
@@ -301,12 +302,16 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
 
     private var orbFillColor: Color {
         if controller.isPausedForLock {
-            return Self.pausedAmber.opacity(isHovering ? 0.17 : 0.11)
+            return Self.pausedAmber.opacity(isHovering ? 0.18 : 0.12)
         }
         if controller.isActive {
-            return accent.opacity(isHovering ? 0.18 : 0.11)
+            return colorScheme == .light
+                ? Color.white.opacity(isHovering ? 0.98 : 0.94)
+                : accent.opacity(isHovering ? 0.18 : 0.11)
         }
-        return Color.primary.opacity(isHovering ? 0.105 : 0.06)
+        return colorScheme == .light
+            ? Color.white.opacity(isHovering ? 0.96 : 0.88)
+            : Color.primary.opacity(isHovering ? 0.105 : 0.06)
     }
 
     private var orbBorderColor: Color {

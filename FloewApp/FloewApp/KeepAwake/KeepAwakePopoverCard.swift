@@ -9,6 +9,7 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
     let language: AppLanguage
     let onOpenSettings: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showUntilPicker = false
     @State private var untilDate: Date = KeepAwakePopoverCard.defaultUntilDate()
     @State private var showMoreOptions = false
@@ -66,11 +67,17 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(0.055))
+                .fill(SettingsTheme.surfaceFill(for: colorScheme))
+                .shadow(
+                    color: SettingsTheme.surfaceShadow(for: colorScheme),
+                    radius: colorScheme == .light ? 5 : 0,
+                    x: 0,
+                    y: colorScheme == .light ? 1.5 : 0
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+                .stroke(SettingsTheme.surfaceStroke(for: colorScheme), lineWidth: 0.75)
         )
     }
 
