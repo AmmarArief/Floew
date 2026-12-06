@@ -2,6 +2,22 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.0] - 2026-12-06
+
+### Performance & Size
+- **74% smaller app bundle (`33 MB → 8.4 MB`) & 38% smaller DMG (`9.4 MB → 5.8 MB`)**: disabled `ENABLE_DEBUG_DYLIB` and `ENABLE_PREVIEWS` in Release builds (removing the 31 MB `Floew.debug.dylib` and `__preview.dylib`), enabled `-Osize` + whole-module optimization + ThinLTO + symbol stripping + space-optimized Asset Catalog, and losslessly LZW-compressed `dmg/background.tiff` (`786 KB → 24 KB`).
+- **Significantly lower idle RAM & GPU usage**: release SwiftUI `NSHostingController` view trees and translucent `NSVisualEffectView` Metal backing layers whenever the menu bar popover, Settings, Welcome, or What's New windows close.
+- **Near-zero idle CPU wake-ups**: replaced Keep Awake's unconditional 10 s power poll with event-driven `IOPSNotificationCreateRunLoopSource` notifications + adaptive 60 s battery polling with tolerance, cached rendered status bar icons and diffed status presentations, lazy-initialized `EKEventStore`, and gated time/calendar trigger timers to run only when workspaces actually configure those triggers.
+
+### Fixed
+- Guarded `AXValue` CF type IDs before casting in `AXWindow` and `AXWindowEnumerator` to prevent crashes with non-conforming third-party apps.
+- Prevented duplicate workspace IDs in `WorkspaceStore.applyFutureSeeds` when a workspace with the same ID already exists (with regression unit test).
+- Cleared all Swift 6 concurrency and actor-isolation warnings across `FloewCore` and `FloewApp` (0 warnings on a clean build) and added defensive `deinit` cleanup for `IOPSNotificationCreateRunLoopSource`.
+- Extracted `LayoutEditorView` preview subviews to prevent Swift type-checker timeouts in CI.
+
+### Cleanup
+- Removed unused dead helpers (`AppLanguage.shortCode`, `AXWindow.axElement`, `AnimatedOutcomePayload.completedNormally`, `ScreenResolver.screenForWindow`, `HotkeyModifiers.cmdShift`) and redundant `.gitkeep` placeholder files.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

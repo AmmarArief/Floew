@@ -113,6 +113,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if let tab {
             navigation.selectedTab = tab
         }
+        keepAwakeController.refreshEnvironment()
         reattachContentIfNeeded()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)

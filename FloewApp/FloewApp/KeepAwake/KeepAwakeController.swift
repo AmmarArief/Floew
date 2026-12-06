@@ -42,7 +42,7 @@ final class KeepAwakeController: KeepAwakeManaging {
     private var lastTickDate: Date?
     private var powerPollTimer: Timer?
     private var powerPollInterval: TimeInterval?
-    private var powerSourceRunLoopSource: CFRunLoopSource?
+    nonisolated(unsafe) private var powerSourceRunLoopSource: CFRunLoopSource?
     private var pointerNudgeTimer: Timer?
     private var activePointerInterval: Int?
 
@@ -63,6 +63,12 @@ final class KeepAwakeController: KeepAwakeManaging {
             Task { @MainActor [weak self] in
                 self?.handleSettingsChanged()
             }
+        }
+    }
+
+    deinit {
+        if let source = powerSourceRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
     }
 

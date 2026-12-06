@@ -55,14 +55,19 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
 
     func hide() {
         window?.orderOut(nil)
+        scheduleContentTeardown()
     }
 
     // MARK: - NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
         fireDismissOnce()
-        // Runs after the close completes: a closed welcome window must not keep
-        // its SwiftUI graph and translucent backdrop alive.
+        scheduleContentTeardown()
+    }
+
+    private func scheduleContentTeardown() {
+        // Runs after close/orderOut completes: a hidden welcome window must not
+        // keep its SwiftUI graph and translucent HUD backdrop alive.
         Task { @MainActor [weak self] in
             guard let window = self?.window, !window.isVisible else { return }
             window.contentViewController = nil
