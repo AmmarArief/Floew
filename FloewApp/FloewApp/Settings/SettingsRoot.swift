@@ -113,21 +113,24 @@ struct SettingsRoot: View {
                     .opacity(0.35)
                     .padding(.horizontal, 12)
 
-                HStack(spacing: 6) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(lang.t("Language", id: "Bahasa"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(lang.t("Language", id: "Bahasa"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
                     LanguageSegmentedControl(selection: lang, style: .compact) { selected in
                         settingsVM.setLanguage(selected)
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
             }
             .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 254)
             .toolbar(removing: .sidebarToggle)

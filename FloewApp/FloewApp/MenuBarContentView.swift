@@ -602,26 +602,29 @@ struct MenuBarContentView: View {
 
                 CardDivider()
 
-                HStack(alignment: .center, spacing: 9) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Self.activePillBlue.opacity(0.16))
-                            .frame(width: 26, height: 26)
-                        Image(systemName: "globe")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.36, green: 0.66, blue: 1.0))
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 9) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Self.activePillBlue.opacity(0.16))
+                                .frame(width: 26, height: 26)
+                            Image(systemName: "globe")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.36, green: 0.66, blue: 1.0))
+                        }
 
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text(lang.t("Language", id: "Bahasa"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text(lang.displayName)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text(lang.t("Language", id: "Bahasa"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Text(lang.t(
+                                "Switch interface language immediately.",
+                                id: "Ubah bahasa tampilan secara langsung."
+                            ))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
                     }
-
-                    Spacer(minLength: 6)
 
                     LanguageSegmentedControl(selection: lang, style: .compact) { selected in
                         settingsStore.setLanguage(selected)

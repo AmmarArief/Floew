@@ -227,8 +227,8 @@ struct SettingsAutoSaveBadge: View {
 }
 
 /// Two-option segmented switcher for `English` / `Bahasa Indonesia`.
-/// Compact mode renders `EN | ID` for tight spaces (popover Controls, sidebar);
-/// full mode renders `English | Bahasa Indonesia` for Settings cards.
+/// - `.compact`: equal-width full-row bar (`English | Indonesia`) for sidebars & popovers.
+/// - `.full`: intrinsic-width bar (`English | Bahasa Indonesia`) for Settings cards.
 struct LanguageSegmentedControl: View {
     enum Style {
         case compact
@@ -239,6 +239,15 @@ struct LanguageSegmentedControl: View {
     var style: Style = .compact
     let onSelect: (AppLanguage) -> Void
 
+    private func label(for option: AppLanguage) -> String {
+        switch (style, option) {
+        case (.compact, .english):    return "English"
+        case (.compact, .indonesian): return "Indonesia"
+        case (.full, .english):       return "English"
+        case (.full, .indonesian):    return "Bahasa Indonesia"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 3) {
             ForEach(AppLanguage.allCases) { option in
@@ -248,32 +257,36 @@ struct LanguageSegmentedControl: View {
                         onSelect(option)
                     }
                 } label: {
-                    Text(style == .compact ? option.shortCode : option.displayName)
+                    Text(label(for: option))
                         .font(.system(
-                            size: style == .compact ? 10.5 : 11.5,
+                            size: style == .compact ? 11 : 11.5,
                             weight: .semibold
                         ))
-                        .foregroundStyle(isSelected ? .white : .primary.opacity(0.78))
-                        .padding(.horizontal, style == .compact ? 9 : 12)
-                        .padding(.vertical, style == .compact ? 4 : 5.5)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: style == .full, vertical: true)
+                        .foregroundStyle(isSelected ? .white : .primary.opacity(0.8))
+                        .frame(maxWidth: style == .compact ? .infinity : nil)
+                        .padding(.horizontal, style == .compact ? 8 : 12)
+                        .padding(.vertical, style == .compact ? 5 : 5.5)
                         .background(
-                            RoundedRectangle(cornerRadius: style == .compact ? 6 : 7, style: .continuous)
+                            RoundedRectangle(cornerRadius: style == .compact ? 6.5 : 7, style: .continuous)
                                 .fill(isSelected ? SettingsTheme.accentBlue : Color.clear)
                         )
-                        .contentShape(RoundedRectangle(cornerRadius: style == .compact ? 6 : 7, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: style == .compact ? 6.5 : 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help(option.displayName)
             }
         }
-        .padding(2.5)
+        .padding(3)
         .background(
-            RoundedRectangle(cornerRadius: style == .compact ? 8 : 9, style: .continuous)
+            RoundedRectangle(cornerRadius: style == .compact ? 8.5 : 9, style: .continuous)
                 .fill(Color.primary.opacity(0.08))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: style == .compact ? 8 : 9, style: .continuous)
-                .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: style == .compact ? 8.5 : 9, style: .continuous)
+                .stroke(Color.primary.opacity(0.1), lineWidth: 0.75)
         )
+        .fixedSize(horizontal: style == .full, vertical: true)
     }
 }
