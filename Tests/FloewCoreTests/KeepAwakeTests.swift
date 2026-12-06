@@ -584,4 +584,22 @@ final class KeepAwakeTests: XCTestCase {
         let decoded = try BackupArchive.decode(from: Data(json.utf8))
         XCTAssertNil(decoded.keepAwake)
     }
+
+    func testExtendUpdatesActiveDurationForMinutesAndUntilRollover() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 23, minute: 0, second: 0))!
+
+        var minutesState = KeepAwakeSessionState()
+        minutesState.startManual(duration: .minutes(15), now: now, calendar: cal)
+        minutesState.extend(byMinutes: 15)
+        XCTAssertEqual(minutesState.activeDuration, .minutes(30))
+        XCTAssertEqual(minutesState.remainingSeconds, 1800)
+
+        var untilState = KeepAwakeSessionState()
+        untilState.startManual(duration: .until(hour: 23, minute: 45), now: now, calendar: cal)
+        untilState.extend(byMinutes: 30)
+        XCTAssertEqual(untilState.activeDuration, .until(hour: 0, minute: 15))
+        XCTAssertEqual(untilState.remainingSeconds, 4500)
+    }
 }

@@ -30,6 +30,7 @@ final class KeepAwakeController: KeepAwakeManaging {
     private var activeAssertionType: String? = nil
 
     private var isMonitoring: Bool = false
+    private var isTerminating: Bool = false
     private var isUpdatingClosedLid: Bool = false
 
     private var settingsToken: Cancellable?
@@ -59,6 +60,7 @@ final class KeepAwakeController: KeepAwakeManaging {
         isMonitoring = true
 
         environment = captureEnvironment(isScreenLocked: false)
+        isClosedLidActive = Self.readSystemSleepDisabled()
         registerObservers()
         startPowerPolling()
 
@@ -93,19 +95,6 @@ final class KeepAwakeController: KeepAwakeManaging {
         }
         workspaceObservers.removeAll()
 
-        let wakeToken = workspaceCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.environment = self.captureEnvironment(isScreenLocked: self.environment.isScreenLocked)
-                self.handleEnvironmentChanged()
-            }
-        }
-        workspaceObservers.append(wakeToken)
-
         let distributedCenter = DistributedNotificationCenter.default()
         for token in distributedObservers {
             distributedCenter.removeObserver(token)
@@ -115,11 +104,12 @@ final class KeepAwakeController: KeepAwakeManaging {
         settingsToken?.cancel()
         settingsToken = nil
         isMonitoring = false
+        isTerminating = true
 
         releaseSleepAssertion()
 
-        if isClosedLidActive {
-            _ = Self.runAdminPmset(disableSleep: false)
+        if isClosedLidActive || isUpdatingClosedLid {
+            _ = Self.runAdminPmset(disableSleep: false, language: settingsStore.language)
             isClosedLidActive = false
         }
     }
@@ -154,17 +144,25 @@ final class KeepAwakeController: KeepAwakeManaging {
     }
 
     func setClosedLidEnabled(_ enabled: Bool) {
-        guard enabled != isClosedLidActive, !isUpdatingClosedLid else { return }
+        guard enabled != isClosedLidActive, !isUpdatingClosedLid, !isTerminating else { return }
         isUpdatingClosedLid = true
         lastError = nil
+        let lang = settingsStore.language
 
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                KeepAwakeController.runAdminPmset(disableSleep: enabled)
+                KeepAwakeController.runAdminPmset(disableSleep: enabled, language: lang)
             }.value
 
             guard let self else { return }
             self.isUpdatingClosedLid = false
+            if self.isTerminating {
+                if case .success = outcome, enabled {
+                    _ = Self.runAdminPmset(disableSleep: false, language: lang)
+                }
+                self.isClosedLidActive = false
+                return
+            }
             switch outcome {
             case .success:
                 self.isClosedLidActive = enabled
@@ -192,8 +190,12 @@ final class KeepAwakeController: KeepAwakeManaging {
 
     private func handleEnvironmentChanged() {
         let config = settingsStore.keepAwake
+        let hitLowBattery = KeepAwakeEngine.shouldStopForLowBattery(config: config, environment: environment)
         state.reconcileEnvironment(config: config, environment: environment)
         syncAll()
+        if hitLowBattery && isClosedLidActive {
+            setClosedLidEnabled(false)
+        }
     }
 
     private func handleScreenLockChanged(locked: Bool) {
@@ -245,7 +247,17 @@ final class KeepAwakeController: KeepAwakeManaging {
             hasAssertion = true
             activeAssertionType = desiredType
         } else {
-            lastError = "Unable to activate macOS sleep assertion (IOReturn \(status))."
+            state.stop()
+            isActive = false
+            isPausedForLock = false
+            activeDuration = nil
+            activationReason = nil
+            remainingSeconds = nil
+            totalSeconds = nil
+            lastError = settingsStore.language.t(
+                "Unable to activate macOS sleep assertion (IOReturn \(status)).",
+                id: "Gagal mengaktifkan penjagaan tidur macOS (IOReturn \(status))."
+            )
         }
     }
 
@@ -496,11 +508,40 @@ final class KeepAwakeController: KeepAwakeManaging {
         case failure(String)
     }
 
-    nonisolated private static func runAdminPmset(disableSleep: Bool) -> AdminScriptResult {
+    nonisolated private static func readSystemSleepDisabled() -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let output = String(data: data, encoding: .utf8) else { return false }
+            for line in output.components(separatedBy: .newlines) {
+                let parts = line.trimmingCharacters(in: .whitespaces).split(whereSeparator: \.isWhitespace)
+                if parts.count >= 2, parts[0] == "SleepDisabled", parts[1] == "1" {
+                    return true
+                }
+            }
+        } catch {
+            return false
+        }
+        return false
+    }
+
+    nonisolated private static func runAdminPmset(disableSleep: Bool, language: AppLanguage) -> AdminScriptResult {
         let flag = disableSleep ? "1" : "0"
         let source = "do shell script \"/usr/bin/pmset -a disablesleep \(flag)\" with administrator privileges"
         guard let script = NSAppleScript(source: source) else {
-            return .failure("Failed to prepare closed-lid authorization script.")
+            return .failure(
+                language.t(
+                    "Failed to prepare closed-lid authorization script.",
+                    id: "Gagal menyiapkan otorisasi mode layar tertutup."
+                )
+            )
         }
         var errorDict: NSDictionary?
         _ = script.executeAndReturnError(&errorDict)
@@ -509,7 +550,10 @@ final class KeepAwakeController: KeepAwakeManaging {
                 return .cancelled
             }
             let message = (errorDict[NSAppleScript.errorMessage] as? String)
-                ?? "Failed to update closed-lid sleep mode."
+                ?? language.t(
+                    "Failed to update closed-lid sleep mode.",
+                    id: "Gagal mengubah mode tidur saat laptop ditutup."
+                )
             return .failure(message)
         }
         return .success

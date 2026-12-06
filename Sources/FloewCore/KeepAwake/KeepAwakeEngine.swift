@@ -112,7 +112,8 @@ public struct KeepAwakeSessionState: Equatable, Sendable {
         suppressedAutomationReason = nil
     }
 
-    /// Adds minutes to both remaining and total duration for an active timed session.
+    /// Adds minutes to both remaining and total duration for an active timed session,
+    /// keeping `activeDuration` aligned with the extended target.
     /// No-op when inactive, indefinite, or non-positive.
     public mutating func extend(byMinutes minutes: Int) {
         guard isActive,
@@ -124,6 +125,16 @@ public struct KeepAwakeSessionState: Equatable, Sendable {
         let delta = TimeInterval(minutes * 60)
         remainingSeconds = currentRemaining + delta
         totalSeconds = currentTotal + delta
+
+        switch activeDuration {
+        case .minutes(let existing):
+            activeDuration = .minutes(existing + minutes)
+        case .until(let hour, let minute):
+            let totalMinutes = (hour * 60 + minute + minutes) % (24 * 60)
+            activeDuration = .until(hour: totalMinutes / 60, minute: totalMinutes % 60)
+        case .indefinite, .none:
+            break
+        }
     }
 
     /// Advances the countdown by `elapsed` seconds when active and not paused for lock.

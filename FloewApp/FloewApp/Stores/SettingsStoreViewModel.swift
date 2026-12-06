@@ -51,6 +51,7 @@ final class SettingsStoreViewModel: ObservableObject {
 
     func setKeepAwake(_ config: KeepAwakeConfig) {
         guard config != store.keepAwake else { return }
+        self.keepAwake = config
         try? store.setKeepAwake(config)
     }
 

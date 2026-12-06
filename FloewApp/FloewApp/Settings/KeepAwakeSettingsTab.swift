@@ -529,15 +529,19 @@ struct KeepAwakeSettingsTab<Controller: KeepAwakeManaging>: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         guard panel.runModal() == .OK else { return }
 
+        var updated = config.triggerAppBundleIDs
         for url in panel.urls {
             guard url.pathExtension.lowercased() == "app",
                   let bundle = Bundle(url: url),
                   let bundleID = bundle.bundleIdentifier else {
                 continue
             }
-            if !config.triggerAppBundleIDs.contains(bundleID) {
-                config.triggerAppBundleIDs.append(bundleID)
+            if !updated.contains(bundleID) {
+                updated.append(bundleID)
             }
+        }
+        if updated != config.triggerAppBundleIDs {
+            config.triggerAppBundleIDs = updated
         }
     }
 
@@ -581,8 +585,8 @@ struct KeepAwakeSettingsTab<Controller: KeepAwakeManaging>: View {
                     SettingsToggleRow(
                         title: language.t("Keep awake with lid closed", id: "Tetap menyala saat laptop ditutup"),
                         subtitle: language.t(
-                            "Asks for admin password once. Restores normal sleep when turned off or when Floew quits.",
-                            id: "Meminta kata sandi admin sekali. Mode tidur normal otomatis kembali saat dimatikan atau Floew keluar."
+                            "Requires administrator approval. Restores normal sleep when turned off or when Floew quits.",
+                            id: "Memerlukan persetujuan admin. Mode tidur normal kembali saat dimatikan atau Floew keluar."
                         ),
                         isOn: closedLidBinding
                     )

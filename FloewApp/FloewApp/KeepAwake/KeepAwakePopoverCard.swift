@@ -483,7 +483,7 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
-                Text(language.t("Asks for admin password once", id: "Minta kata sandi admin sekali"))
+                Text(language.t("Requires administrator approval", id: "Perlu persetujuan admin"))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
