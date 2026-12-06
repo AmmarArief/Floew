@@ -219,11 +219,14 @@ struct MenuBarContentView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer()
-                    Toggle("", isOn: tilingActiveBinding)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .tint(Self.activePillBlue)
+                    if !workspaceStore.workspaces.isEmpty {
+                        Text("\(workspaceStore.workspaces.count)")
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    }
                 }
 
                 if workspaceStore.workspaces.isEmpty {
@@ -246,7 +249,7 @@ struct MenuBarContentView: View {
                     let presetList = VStack(spacing: 6) {
                         ForEach(presets) { preset in
                             let isInspected = focusedPreset?.id == preset.id
-                            let isRunningPreset = !coordinator.freeMode && workspaceStore.activeWorkspaceID == preset.id
+                            let isRunningPreset = workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
                             let apps = AppBundleResolver.resolvedApps(for: preset)
                             FastLaunchPresetRow(
@@ -256,7 +259,7 @@ struct MenuBarContentView: View {
                                 lang: lang,
                                 isSelected: isInspected,
                                 isActiveWorkspace: isRunningPreset,
-                                isRunDisabled: coordinator.freeMode,
+                                isRunDisabled: false,
                                 onSelect: {
                                     withAnimation(.easeOut(duration: 0.14)) {
                                         inspectedPresetID = preset.id
@@ -366,9 +369,6 @@ struct MenuBarContentView: View {
     }
 
     private var fastLaunchHeadline: String {
-        if coordinator.freeMode {
-            return lang.t("Paused", id: "Dijeda")
-        }
         if let activeID = workspaceStore.activeWorkspaceID,
            let ws = workspaceStore.workspaces.first(where: { $0.id == activeID }) {
             return "\(lang.t("Active", id: "Aktif")) · \(ws.name)"
@@ -529,11 +529,11 @@ struct MenuBarContentView: View {
         PanelCard {
             VStack(alignment: .leading, spacing: 10) {
                 controlToggleRow(
-                    icon: coordinator.freeMode ? "pause.circle.fill" : "power.circle.fill",
+                    icon: coordinator.freeMode ? "pause.circle.fill" : "rectangle.split.2x2",
                     iconTint: coordinator.freeMode
                         ? Color(red: 0.96, green: 0.62, blue: 0.16)
                         : Self.activePillBlue,
-                    title: lang.t("Floew active", id: "Floew aktif"),
+                    title: lang.t("Window layouts", id: "Tata letak jendela"),
                     statusPill: coordinator.freeMode
                         ? lang.t("Paused", id: "Dijeda")
                         : lang.t("On", id: "Aktif"),
@@ -541,8 +541,8 @@ struct MenuBarContentView: View {
                         ? Color(red: 0.96, green: 0.62, blue: 0.16)
                         : Color(red: 0.22, green: 0.78, blue: 0.44),
                     subtitle: lang.t(
-                        "Turn off to temporarily pause all shortcuts and window snapping.",
-                        id: "Matikan untuk menjeda sementara semua pintasan dan tata letak jendela."
+                        "Turn off to pause layout shortcuts, snapping, and drag-swap. Fast Launch and Keep Awake keep working.",
+                        id: "Matikan untuk menjeda pintasan layout, tata letak jendela, dan drag-swap. Fast Launch dan Keep Awake tetap jalan."
                     ),
                     isOn: tilingActiveBinding
                 )

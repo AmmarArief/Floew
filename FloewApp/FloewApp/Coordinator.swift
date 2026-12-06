@@ -31,18 +31,10 @@ final class Coordinator: ObservableObject {
     /// and another on B and the tick follows the most recent.
     @Published private(set) var activeLayoutID: UUID?
 
-    /// V0.6.1 Free Mode toggle. When `true`, all of Scene's automatic
-    /// behavior pauses: layout hotkeys / menu clicks no-op, workspace
-    /// activation no-ops, drag-swap and seam-resize observers short-circuit,
-    /// and `TriggerSupervisor` ignores auto-trigger events. State is
-    /// in-memory only — every launch starts with `false`. The dimmed menu
-    /// rows + the swapped `MenuBarExtra` icon are the user's signal.
-    @Published var freeMode: Bool = false {
-        didSet {
-            guard oldValue != freeMode else { return }
-            triggerSupervisor?.paused = freeMode
-        }
-    }
+    /// Free Mode / Layouts Paused toggle. When `true`, window layout actions pause:
+    /// layout hotkeys / menu clicks no-op and drag-swap / seam-resize observers
+    /// short-circuit. Fast Launch presets and Keep Awake remain fully active.
+    @Published var freeMode: Bool = false
 
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "coordinator")
     private let hotkeyManager = HotkeyManager()
@@ -164,12 +156,12 @@ final class Coordinator: ObservableObject {
         supervisor.start()
     }
 
-    /// Manually activate a Workspace (via hotkey or menu click). Bypasses the
-    /// 30s cooldown. No-op with log line if the supervisor has not been wired
-    /// yet (Block C runs before Block D's `AppDelegate` wiring).
+    /// Manually activate a Fast Launch preset (via hotkey or menu click).
+    /// Always runs even when window layouts are paused — if layouts are paused,
+    /// apps/desktop/Focus still activate while window snapping is skipped.
     @MainActor
     func applyWorkspace(id: UUID, force: Bool = false) async {
-        guard force || !freeMode else { return }
+        _ = force
         guard let supervisor = triggerSupervisor else {
             log.info("applyWorkspace: supervisor not configured, dropping \(id.uuidString, privacy: .public)")
             return
@@ -366,7 +358,6 @@ final class Coordinator: ObservableObject {
                 }
                 resolved = match.id
             }
-            if !force, freeMode { return .blockedByFreeMode }
             await applyWorkspace(id: resolved, force: force)
             return .ok
 

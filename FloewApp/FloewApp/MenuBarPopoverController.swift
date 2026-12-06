@@ -210,7 +210,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             if isInstalling {
                 button.toolTip = "Floew — Updating…"
             } else {
-                button.toolTip = freeMode ? "Floew — Paused" : "Floew"
+                button.toolTip = freeMode ? "Floew — Layouts paused" : "Floew"
             }
         }
     }
