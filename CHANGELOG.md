@@ -2,6 +2,21 @@
 
 All notable changes to Floew are documented here.
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- **Fast Launch Window Position Memory**: Fast Launch presets can now remember each app window's exact position, size, and display when you stop or switch away, then restore them right back where you left off when you launch the preset again (falling back to the preset's configured layout if no saved positions match).
+- **Clear Launch / Restore & Save & Close action bar in the Menu Bar**: The selected Fast Launch preset now displays explicit color-coded action buttons — blue **Launch & Restore** / **Restore Windows** and red **Save & Close** (with saved-window status hint) — so saving positions and closing apps is unmistakable at a glance.
+- **Zero-polling auto-snapshot**: Automatically captures updated window geometry on `NSWorkspace.didDeactivateApplicationNotification` for presets with window memory enabled (0% idle CPU overhead, ignoring tiny dialogs/sheets/minimized/fullscreen windows and suppressing sub-pixel AX jitter).
+- **Settings → Fast Launch controls**: Toggle *Remember window positions*, inspect the saved window count pill, capture current positions on demand (*Capture now*), or clear saved snapshots (*Clear saved*), with full English / Bahasa Indonesia localization.
+- **Smart Fast Launch shortcut toggle**: Pressing a preset's global shortcut once launches and restores its saved windows; pressing the same shortcut again while the preset is active and running snapshots window positions and gently closes its apps (with a confirmation notification).
+- **Manual Window Layouts startup default in Controls**: Window Layouts now start **Paused (Off)** by default when Floew launches and never auto-enable on their own — only you turn them on or off, with a **Default when Floew opens (Paused / Active)** selector in the **Controls** tab (persisted in `GeneralConfig` and included in backups).
+- **Automation & Backup support**: Added `floew://workspace/<name-or-uuid>/stop` and `floew://workspace/<name-or-uuid>/capture` URL routes, Apple Shortcuts **Save & Stop Floew Workspace** intent (`StopWorkspaceIntent`), and full JSON backup/restore round-trip preservation for saved window snapshots.
+
+### Changed
+- **Higher-contrast Cobalt Ocean AppIcon**: Inverted the macOS Dock icon to a rich cobalt-ocean gradient tile with a crisp pure-white sailboat and slightly bolder waves so Floew is immediately recognizable at Dock sizes from across the desk while preserving balanced margins.
+- **Settings → Fast Launch section order**: Promoted **Window placement memory** directly above **Layout & Displays** with a fallback note so the primary feature sits above the fold.
+
 ## [1.1.5] - 2026-12-06
 
 ### Added
