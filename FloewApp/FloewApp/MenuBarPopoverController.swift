@@ -361,11 +361,12 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53 else { return event }
-            return MainActor.assumeIsolated {
-                guard let self, self.popover.isShown else { return event }
+            let handled = MainActor.assumeIsolated {
+                guard let self, self.popover.isShown else { return false }
                 self.close()
-                return nil
+                return true
             }
+            return handled ? nil : event
         }
     }
 

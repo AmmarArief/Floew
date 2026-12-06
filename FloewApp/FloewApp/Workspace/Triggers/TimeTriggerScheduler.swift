@@ -22,10 +22,13 @@ final class TimeTriggerScheduler {
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in self.tick(now: Date()) }
+        let t = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.tick(now: Date())
+            }
         }
+        t.tolerance = 5.0
+        timer = t
     }
 
     func stop() {
