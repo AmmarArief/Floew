@@ -15,7 +15,7 @@ import FloewCore
 /// at most once; entries older than 1 hour are garbage-collected each tick.
 @MainActor
 final class CalendarTriggerWatcher {
-    private let eventStore = EKEventStore()
+    private lazy var eventStore = EKEventStore()
     private var timer: Timer?
     private let workspaces: () -> [Workspace]
     private let onEvent: (_ workspaceID: UUID, _ trigger: WorkspaceTrigger) -> Void
@@ -35,9 +35,12 @@ final class CalendarTriggerWatcher {
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.tick() }
+        let t = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in await self.tick() }
         }
+        t.tolerance = 10.0
+        timer = t
     }
 
     func stop() {

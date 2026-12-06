@@ -132,14 +132,14 @@ Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (
 git clone https://github.com/AmmarArief/Floew.git
 cd Floew
 
-# Run the core unit test suite (505 tests)
+# Run the core unit test suite (506 tests)
 swift test
 
 # Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
-# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.0.0.dmg)
-./scripts/build-dmg.sh 1.0.0
+# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.1.0.dmg)
+./scripts/build-dmg.sh 1.1.0
 
 # Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py
@@ -153,7 +153,7 @@ python3 scripts/generate-icon.py
 Floew/
 ├── Sources/FloewCore/      # Framework-neutral Swift package (layouts, tiling engine,
 │                           #   Keep Awake engine, stores, URL router, hotkey models)
-├── Tests/FloewCoreTests/   # 505 SwiftPM unit tests covering core logic & persistence
+├── Tests/FloewCoreTests/   # 506 SwiftPM unit tests covering core logic & persistence
 ├── FloewApp/               # Native SwiftUI + AppKit menu bar app, AX integration,
 │                           #   AppIntents, Keep Awake controller, and Settings UI
 ├── docs/

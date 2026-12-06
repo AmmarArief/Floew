@@ -73,7 +73,6 @@ xcodebuild \
     ARCHS="arm64 x86_64" \
     VALID_ARCHS="arm64 x86_64" \
     ONLY_ACTIVE_ARCH=NO \
-    SWIFT_OPTIMIZATION_LEVEL=-Onone \
     build >/dev/null
 
 SRC_APP="$BUILD_DIR/Build/Products/Release/$APP_NAME"

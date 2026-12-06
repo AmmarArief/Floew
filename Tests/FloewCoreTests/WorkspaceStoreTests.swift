@@ -203,6 +203,31 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertTrue(store.workspaces.contains { $0.id == futureID })
     }
 
+    func testApplyFutureSeedsDoesNotDuplicateExistingWorkspace() throws {
+        let seed = WorkspaceSeeds.all.first!
+
+        // Simulate a backup import that installed a seed workspace but left its
+        // id out of `knownSeedUUIDs` (older archives do not carry seed ids).
+        let model: [String: Any] = [
+            "version": 1,
+            "knownSeedUUIDs": [],
+            "workspaces": [try JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(seed),
+                options: []
+            )],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: model)
+        try data.write(to: fileURL)
+
+        let imported = try WorkspaceStore(fileURL: fileURL, hotkeyConflictProbe: { _ in nil })
+        XCTAssertEqual(imported.workspaces.count, 1)
+
+        try imported.applyFutureSeeds([seed])
+
+        XCTAssertEqual(imported.workspaces.count, 1, "seed id already present must not be appended twice")
+        XCTAssertTrue(imported.knownSeedUUIDs.contains(seed.id))
+    }
+
     // MARK: - Setter pattern (§3)
 
     func testSetHotkeyConflictProbeReplacesPrior() throws {

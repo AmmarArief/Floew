@@ -132,7 +132,7 @@ actor WriterState {
         currentURL = newURL
         currentDay = newDay
         currentHandle = try? FileHandle(forWritingTo: newURL)
-        try? currentHandle?.seekToEnd()
+        _ = try? currentHandle?.seekToEnd()
         currentSize = (try? fm.attributesOfItem(atPath: newURL.path)[.size] as? Int) ?? 0
 
         // 3. Apply retention + budget on rotation (cheap, same fs walk).
@@ -168,7 +168,7 @@ actor WriterState {
             keepLastBytes: DiagnosticBudget.activeFileMaxBytes
         )
         currentHandle = try? FileHandle(forWritingTo: url)
-        try? currentHandle?.seekToEnd()
+        _ = try? currentHandle?.seekToEnd()
         currentSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     }
 

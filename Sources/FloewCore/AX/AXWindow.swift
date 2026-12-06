@@ -50,8 +50,6 @@ public final class AXWindow: WindowRef {
         try throwIfFailed(result, op: "minimize")
     }
 
-    public var axElement: AXUIElement { element }
-
     // MARK: - private helpers
 
     private func setPosition(_ point: CGPoint) throws {
@@ -80,6 +78,9 @@ public final class AXWindow: WindowRef {
 
     private func axValue<T>(_ name: String, type: AXValueType) -> T? {
         guard let raw = axAttribute(name) else { return nil }
+        // A non-conformant app may publish a non-AXValue for these attributes.
+        // Check the runtime type instead of trapping on the cast.
+        guard CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         let axVal = raw as! AXValue
         let out = UnsafeMutablePointer<T>.allocate(capacity: 1)
         defer { out.deallocate() }

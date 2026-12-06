@@ -32,6 +32,8 @@ final class TriggerSupervisor {
     private var activationInFlight: Bool = false
 
     private let diagnostics: DiagnosticSink
+    private var storeObserver: Cancellable?
+    private var isRunning = false
 
     init(
         workspaceStore: WorkspaceStore,
@@ -62,15 +64,46 @@ final class TriggerSupervisor {
     }
 
     func start() {
+        isRunning = true
         monitorWatcher.start()
-        timeScheduler.start()
-        calendarWatcher.start()
+        if storeObserver == nil {
+            storeObserver = workspaceStore.onChange { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.syncPollingWatchers()
+                }
+            }
+        }
+        syncPollingWatchers()
     }
 
     func stop() {
+        isRunning = false
+        storeObserver?.cancel()
+        storeObserver = nil
         monitorWatcher.stop()
         timeScheduler.stop()
         calendarWatcher.stop()
+    }
+
+    private func syncPollingWatchers() {
+        guard isRunning else { return }
+        let workspaces = workspaceStore.workspaces
+        let hasTimeTrigger = workspaces.contains { ws in
+            ws.triggers.contains { if case .timeOfDay = $0 { return true } else { return false } }
+        }
+        let hasCalendarTrigger = workspaces.contains { ws in
+            ws.triggers.contains { if case .calendarEvent = $0 { return true } else { return false } }
+        }
+        if hasTimeTrigger {
+            timeScheduler.start()
+        } else {
+            timeScheduler.stop()
+        }
+        if hasCalendarTrigger {
+            calendarWatcher.start()
+        } else {
+            calendarWatcher.stop()
+        }
     }
 
     /// Exposed so the editor UI (Block D Task 27) can prompt for Calendar

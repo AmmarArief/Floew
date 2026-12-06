@@ -29,20 +29,7 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
     func show() {
         didFireDismissForCurrentShow = false
         if window == nil {
-            let view = FirstLaunchView(
-                onDismiss: { [weak self] in
-                    self?.dismiss(openSettingsAfter: false)
-                },
-                onOpenSettings: { [weak self] in
-                    self?.dismiss(openSettingsAfter: true)
-                }
-            )
-            .environmentObject(settingsVM)
-            .background(WelcomeBackdrop().ignoresSafeArea())
-
-            let host = NSHostingController(rootView: view)
-            host.sizingOptions = []
-            let w = NSWindow(contentViewController: host)
+            let w = NSWindow(contentViewController: makeHostingController())
             w.title = String(localized: "welcome.title")
             w.styleMask = [.titled, .closable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
@@ -55,6 +42,11 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
             w.isReleasedWhenClosed = false
             w.delegate = self
             window = w
+        } else if let w = window, w.contentViewController == nil {
+            // Rebuild the SwiftUI tree dropped by the previous close.
+            let frame = w.frame
+            w.contentViewController = makeHostingController()
+            w.setFrame(frame, display: false)
         }
         window?.center()
         NSApp.activate(ignoringOtherApps: true)
@@ -63,15 +55,45 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
 
     func hide() {
         window?.orderOut(nil)
+        scheduleContentTeardown()
     }
 
     // MARK: - NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
         fireDismissOnce()
+        scheduleContentTeardown()
+    }
+
+    private func scheduleContentTeardown() {
+        // Runs after close/orderOut completes: a hidden welcome window must not
+        // keep its SwiftUI graph and translucent HUD backdrop alive.
+        Task { @MainActor [weak self] in
+            guard let window = self?.window, !window.isVisible else { return }
+            window.contentViewController = nil
+        }
     }
 
     // MARK: - Private
+
+    private func makeHostingController() -> NSViewController {
+        let view = AnyView(
+            FirstLaunchView(
+                onDismiss: { [weak self] in
+                    self?.dismiss(openSettingsAfter: false)
+                },
+                onOpenSettings: { [weak self] in
+                    self?.dismiss(openSettingsAfter: true)
+                }
+            )
+            .environmentObject(settingsVM)
+            .background(WelcomeBackdrop().ignoresSafeArea())
+        )
+        let host = NSHostingController(rootView: view)
+        // macOS 26 Tahoe constraint-loop guard (see OnboardingWindowController).
+        host.sizingOptions = []
+        return host
+    }
 
     private func dismiss(openSettingsAfter: Bool) {
         hide()

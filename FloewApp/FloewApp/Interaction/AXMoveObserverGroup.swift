@@ -141,13 +141,19 @@ final class AXMoveObserverGroup: WindowMoveObserving {
     }
 
     deinit {
-        // deinit runs on main (class is @MainActor). Release CFRunLoopSources directly.
-        for (_, entry) in entries {
-            CFRunLoopRemoveSource(
-                CFRunLoopGetMain(),
-                AXObserverGetRunLoopSource(entry.observer),
-                .commonModes
-            )
+        // deinit is nonisolated; the class and its observers are main-actor
+        // owned and AppKit tears this group down on the main thread, so assert
+        // that isolation instead of dropping the cleanup.
+        MainActor.assumeIsolated {
+            // Release CFRunLoopSources directly — stopObserving() is the
+            // normal path, this only covers unexpected deallocation.
+            for (_, entry) in entries {
+                CFRunLoopRemoveSource(
+                    CFRunLoopGetMain(),
+                    AXObserverGetRunLoopSource(entry.observer),
+                    .commonModes
+                )
+            }
         }
     }
 }
