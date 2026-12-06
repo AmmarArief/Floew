@@ -74,7 +74,7 @@ struct AboutTab: View {
                     }
                     .padding(.top, 4)
 
-                    Text("© 2026 M. Ammar R. Arief · MIT License (Based on Setpiece)")
+                    Text("© 2026 M. Ammar R. Arief · MIT License")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 4)

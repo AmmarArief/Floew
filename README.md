@@ -169,7 +169,6 @@ Floew/
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and verify `swift test` plus an unsigned Xcode build pass before opening a pull request.
 
-## License & Attribution
+## License
 
 Released under the [MIT License](LICENSE) — Copyright © 2026 M. Ammar R. Arief.
-Originally forked from and built upon [Setpiece](https://github.com/ChiFungHillmanChan/setpiece) (MIT License, Copyright © 2026 Hillman Chan).
