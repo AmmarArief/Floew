@@ -90,6 +90,11 @@ final class Coordinator: ObservableObject {
     /// Registered by `AppDelegate` on launch via `configure(workspaceStore:)`.
     private var workspaceStoreObserver: SceneCancellable?
 
+    /// Injected by `AppDelegate` once the app-layer bridges exist. Used by the
+    /// Stop & Save / Capture now paths that persist window positions.
+    private var windowPositionRecorder: WindowPositionRecorder?
+    private var appLauncher: AppLauncher?
+
     private let diagnostics: DiagnosticSink
 
     /// Counts layouts that actually landed, so the menu bar panel can ask for
@@ -169,18 +174,77 @@ final class Coordinator: ObservableObject {
         supervisor.activateManually(workspaceID: id)
     }
 
+    /// Inject the app-layer dependencies used by window-position memory.
+    /// Called by `AppDelegate` after it constructs the launcher and recorder.
+    func configureWindowMemory(recorder: WindowPositionRecorder, appLauncher: AppLauncher) {
+        self.windowPositionRecorder = recorder
+        self.appLauncher = appLauncher
+    }
+
+    /// Shared animator for workspace window restoration. Restoring through the
+    /// same animator keeps AX writes serialized with layout animations.
+    var windowAnimator: WindowAnimator { animator }
+
     /// Snapshots all open windows for `id`'s apps, persists them (enabling
     /// `rememberWindowPositions`), and gently quits those apps.
     func stopAndSaveWorkspace(id: UUID) async {
-        _ = id
+        guard let store = workspaceStore,
+              var workspace = store.workspaces.first(where: { $0.id == id }) else { return }
+
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let recorder = windowPositionRecorder
+        let wasPaused = recorder?.isPaused ?? false
+        recorder?.isPaused = true
+        defer { recorder?.isPaused = wasPaused }
+
+        let captured = recorder?.captureWindows(for: bundleIDs) ?? []
+        workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
+            existing: workspace.savedWindowPositions,
+            updating: captured
+        )
+        workspace.rememberWindowPositions = true
+        do {
+            try store.update(workspace)
+        } catch {
+            log.error("stopAndSaveWorkspace: update failed \(String(describing: error), privacy: .public)")
+        }
+
+        let report = await appLauncher?.quit(bundleIDs: bundleIDs)
+        if let survivors = report?.survivors, !survivors.isEmpty {
+            let names = survivors.compactMap(\.localizedName).joined(separator: "、")
+            notification?.notify(
+                title: String(localized: "workspace.quit.partial.title"),
+                body: String(format: String(localized: "workspace.quit.partial.body"), names)
+            )
+        }
+        if store.activeWorkspaceID == id {
+            try? store.setActive(nil)
+        }
     }
 
     /// Captures and persists the current window positions for `id`'s running
     /// apps without quitting them. Returns how many windows were saved.
     @discardableResult
     func captureWorkspaceWindowPositions(id: UUID) -> Int {
-        _ = id
-        return 0
+        guard let store = workspaceStore,
+              var workspace = store.workspaces.first(where: { $0.id == id }),
+              let recorder = windowPositionRecorder else { return 0 }
+
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let captured = recorder.captureWindows(for: bundleIDs)
+        guard !captured.isEmpty else { return 0 }
+
+        workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
+            existing: workspace.savedWindowPositions,
+            updating: captured
+        )
+        do {
+            try store.update(workspace)
+        } catch {
+            log.error("captureWorkspaceWindowPositions: update failed \(String(describing: error), privacy: .public)")
+            return 0
+        }
+        return captured.count
     }
 
     /// Clears all saved window position snapshots for `id`.
@@ -190,6 +254,11 @@ final class Coordinator: ObservableObject {
               !ws.savedWindowPositions.isEmpty else { return }
         ws.savedWindowPositions = []
         try? store.update(ws)
+    }
+
+    private func uniqueAppIDs(_ bundleIDs: [String]) -> [String] {
+        var seen: Set<String> = []
+        return bundleIDs.filter { seen.insert($0).inserted }
     }
 
     /// Returns `true` when the layout was applied (or animation kicked off

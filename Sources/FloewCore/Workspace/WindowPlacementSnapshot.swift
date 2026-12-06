@@ -94,3 +94,66 @@ public struct WindowPlacementSnapshot: Codable, Equatable, Hashable, Sendable {
         return kept + incoming
     }
 }
+
+/// Eligibility and ordering rules for capturing app windows.
+///
+/// Auto-snapshot runs when an app deactivates — exactly when alert sheets,
+/// save panels, and other helper windows are on screen. Capturing those would
+/// overwrite the app's real main-window frame, so tiny and transient windows
+/// are rejected before they become snapshots.
+public enum WindowPlacementRules {
+    /// Windows smaller than this on either side are helper panels, dialogs,
+    /// popovers, or sheets rather than user-arranged windows.
+    public static let minimumCaptureSide: CGFloat = 120
+    /// Bounds disk churn and restore work for apps that open many windows.
+    public static let maximumSnapshotsPerApp: Int = 8
+
+    /// `true` when the window should be recorded as part of a preset.
+    public static func isCapturable(
+        windowFrame: CGRect,
+        isMinimized: Bool = false,
+        isFullscreen: Bool = false
+    ) -> Bool {
+        guard !isMinimized, !isFullscreen else { return false }
+        return windowFrame.width >= minimumCaptureSide
+            && windowFrame.height >= minimumCaptureSide
+    }
+
+    /// Sorts snapshots deterministically (display name, then frame origin and
+    /// size), assigns stable zero-based `windowIndex` values per app, and caps
+    /// each app at `maximumSnapshotsPerApp`.
+    ///
+    /// `CGWindowListCopyWindowInfo` order is not a contract, so without this
+    /// the same two Chrome windows could swap indices between captures.
+    public static func canonicalized(
+        _ snapshots: [WindowPlacementSnapshot],
+        maxPerApp: Int = maximumSnapshotsPerApp
+    ) -> [WindowPlacementSnapshot] {
+        guard !snapshots.isEmpty, maxPerApp > 0 else { return [] }
+        let grouped = Dictionary(grouping: snapshots, by: \.bundleID)
+        var result: [WindowPlacementSnapshot] = []
+        for bundleID in grouped.keys.sorted() {
+            guard let group = grouped[bundleID] else { continue }
+            let sorted = group.sorted(by: isOrderedBefore)
+            for (index, snapshot) in sorted.prefix(maxPerApp).enumerated() {
+                var canonical = snapshot
+                canonical.windowIndex = index
+                result.append(canonical)
+            }
+        }
+        return result
+    }
+
+    private static func isOrderedBefore(
+        _ lhs: WindowPlacementSnapshot,
+        _ rhs: WindowPlacementSnapshot
+    ) -> Bool {
+        let lhsDisplay = lhs.displayName ?? ""
+        let rhsDisplay = rhs.displayName ?? ""
+        if lhsDisplay != rhsDisplay { return lhsDisplay < rhsDisplay }
+        if lhs.x != rhs.x { return lhs.x < rhs.x }
+        if lhs.y != rhs.y { return lhs.y < rhs.y }
+        if lhs.width != rhs.width { return lhs.width < rhs.width }
+        return lhs.height < rhs.height
+    }
+}

@@ -49,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private(set) var workspaceActivator: WorkspaceActivator?
     private(set) var triggerSupervisor: TriggerSupervisor?
     private(set) var workspaceAppPolicyEnforcer: WorkspaceAppPolicyEnforcer?
+    /// Event-driven window-position capture for Fast Launch presets. Started
+    /// on launch, stopped on terminate; no polling timers.
+    private(set) var windowPositionRecorder: WindowPositionRecorder?
 
     /// V0.7 automation surface. Constructed in `applicationDidFinishLaunching`
     /// once `coordinator.notification` exists. Both URL-scheme and AppIntents
@@ -343,6 +346,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.workspaceAppPolicyEnforcer = appPolicyEnforcer
         appPolicyEnforcer.start()
 
+        let windowRecorder = WindowPositionRecorder(
+            workspaceStore: workspaceStore,
+            settingsStore: settingsStore
+        )
+        windowRecorder.start()
+        self.windowPositionRecorder = windowRecorder
+        coordinator.configureWindowMemory(recorder: windowRecorder, appLauncher: launcher)
+
         let activator = WorkspaceActivator(
             appLauncher: launcher,
             focusController: focus,
@@ -360,6 +371,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             notifier: notifier,
             desktopSwitcher: desktopSwitcher,
             appPolicyEnforcer: appPolicyEnforcer,
+            windowPositionRecorder: windowRecorder,
+            windowAnimator: coordinator.windowAnimator,
+            animationConfig: { [weak self] in self?.settingsStore.animation ?? .default },
             diagnostics: diagnostics.sink
         )
         self.workspaceActivator = activator
@@ -416,6 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         generalSettingsToken?.cancel()
         generalSettingsToken = nil
         keepAwakeController.cleanupOnTerminate()
+        windowPositionRecorder?.stop()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()
     }
