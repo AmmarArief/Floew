@@ -2,6 +2,11 @@
 
 All notable changes to Floew are documented here.
 
+## [1.1.5] - 2026-12-06
+
+### Added
+- Clicking Floew in the Dock or reopening it from Spotlight while running in the menu bar now opens the menu bar popover automatically (`applicationShouldHandleReopen`).
+
 ## [1.1.4] - 2026-12-06
 
 ### Fixed

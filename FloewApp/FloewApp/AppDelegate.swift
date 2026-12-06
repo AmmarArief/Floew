@@ -397,6 +397,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            // Clicking Floew in the Dock or reopening from Spotlight while running
+            // in the menu bar opens the menu bar popover (matching Vorssaint).
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                NSApp.activate(ignoringOtherApps: true)
+                self.menuBarController?.open()
+            }
+            return false
+        }
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         generalHotkeyManager.unregisterAll()
         generalSettingsToken?.cancel()

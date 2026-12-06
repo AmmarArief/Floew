@@ -171,6 +171,10 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
 
     func open() {
         guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.contentViewController?.view.window?.makeKey()
+            return
+        }
         popover.appearance = settingsStore.general.appearance.nsAppearance
         keepAwakeController.refreshEnvironment()
         updateChecker.checkIfStale()
