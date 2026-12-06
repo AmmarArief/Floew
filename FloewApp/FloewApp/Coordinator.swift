@@ -34,7 +34,9 @@ final class Coordinator: ObservableObject {
     /// Free Mode / Layouts Paused toggle. When `true`, window layout actions pause:
     /// layout hotkeys / menu clicks no-op and drag-swap / seam-resize observers
     /// short-circuit. Fast Launch presets and Keep Awake remain fully active.
-    @Published var freeMode: Bool = false
+    /// Initialized from `settingsStore.general.startWithLayoutsActive` and never
+    /// flipped automatically — only explicit user actions change it.
+    @Published var freeMode: Bool = true
 
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "coordinator")
     private let hotkeyManager = HotkeyManager()
@@ -90,6 +92,13 @@ final class Coordinator: ObservableObject {
     /// Registered by `AppDelegate` on launch via `configure(workspaceStore:)`.
     private var workspaceStoreObserver: SceneCancellable?
 
+    /// Injected by `AppDelegate` once the app-layer bridges exist. Used by the
+    /// Stop & Save / Capture now paths that persist window positions.
+    private var windowPositionRecorder: WindowPositionRecorder?
+    private var appLauncher: AppLauncher?
+    /// Re-entrancy guard preventing overlapping Save & Close passes for the same preset.
+    private var workspaceStopInFlight: Set<UUID> = []
+
     private let diagnostics: DiagnosticSink
 
     /// Counts layouts that actually landed, so the menu bar panel can ask for
@@ -108,6 +117,7 @@ final class Coordinator: ObservableObject {
         self.layoutStore = layoutStore
         self.workspaceStore = workspaceStore
         self.settingsStore = settingsStore
+        self.freeMode = !settingsStore.general.startWithLayoutsActive
         self.onPermissionChange = onPermissionChange
         self.diagnostics = diagnostics
         self.starPrompt = starPrompt
@@ -167,6 +177,149 @@ final class Coordinator: ObservableObject {
             return
         }
         supervisor.activateManually(workspaceID: id)
+    }
+
+    /// Inject the app-layer dependencies used by window-position memory.
+    /// Called by `AppDelegate` after it constructs the launcher and recorder.
+    func configureWindowMemory(recorder: WindowPositionRecorder, appLauncher: AppLauncher) {
+        self.windowPositionRecorder = recorder
+        self.appLauncher = appLauncher
+    }
+
+    /// Shared animator for workspace window restoration. Restoring through the
+    /// same animator keeps AX writes serialized with layout animations.
+    var windowAnimator: WindowAnimator { animator }
+
+    /// Smart hotkey toggle for a Fast Launch preset:
+    /// - When the preset is already active and at least one of its apps is running,
+    ///   pressing its hotkey again snapshots window positions and closes those apps.
+    /// - Otherwise, launches/restores the preset normally.
+    /// Drops presses while an activation or Save & Close pass is already in flight.
+    @MainActor
+    func toggleWorkspaceFromHotkey(id: UUID) async {
+        guard let store = workspaceStore,
+              let workspace = store.workspaces.first(where: { $0.id == id }) else { return }
+        if triggerSupervisor?.isActivationInFlight == true || workspaceStopInFlight.contains(id) {
+            log.info("toggleWorkspaceFromHotkey: operation in flight, ignoring \(id.uuidString, privacy: .public)")
+            return
+        }
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let shouldSaveAndClose = store.activeWorkspaceID == id
+            && !bundleIDs.isEmpty
+            && hasRunningApp(in: bundleIDs)
+        if shouldSaveAndClose {
+            await stopAndSaveWorkspace(id: id)
+        } else {
+            await applyWorkspace(id: id)
+        }
+    }
+
+    private func hasRunningApp(in bundleIDs: [String]) -> Bool {
+        let wanted = Set(bundleIDs)
+        return NSWorkspace.shared.runningApplications.contains { app in
+            guard let id = app.bundleIdentifier else { return false }
+            return wanted.contains(id) && !app.isTerminated
+        }
+    }
+
+    /// Snapshots all open windows for `id`'s apps, persists them (enabling
+    /// `rememberWindowPositions`), and gently quits those apps.
+    func stopAndSaveWorkspace(id: UUID) async {
+        guard !workspaceStopInFlight.contains(id) else { return }
+        guard let store = workspaceStore,
+              var workspace = store.workspaces.first(where: { $0.id == id }) else { return }
+        workspaceStopInFlight.insert(id)
+        defer { workspaceStopInFlight.remove(id) }
+
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let recorder = windowPositionRecorder
+        recorder?.beginPause()
+        defer { recorder?.endPause() }
+
+        let captured = recorder?.captureWindows(for: bundleIDs) ?? []
+        if !captured.isEmpty {
+            workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
+                existing: workspace.savedWindowPositions,
+                updating: captured
+            )
+            workspace.rememberWindowPositions = true
+            do {
+                try store.update(workspace)
+            } catch {
+                log.error("stopAndSaveWorkspace: update failed \(String(describing: error), privacy: .public)")
+            }
+        }
+
+        let report = await appLauncher?.quit(bundleIDs: bundleIDs)
+        if let survivors = report?.survivors, !survivors.isEmpty {
+            let names = survivors.compactMap(\.localizedName).joined(separator: "、")
+            notification?.notify(
+                title: String(localized: "workspace.quit.partial.title"),
+                body: String(format: String(localized: "workspace.quit.partial.body"), names)
+            )
+        } else {
+            let lang = settingsStore.language
+            let savedCount = captured.count
+            let title = lang.t(
+                "Saved & closed \(workspace.name)",
+                id: "\(workspace.name) disimpan & ditutup"
+            )
+            let body: String
+            if savedCount > 0 {
+                body = lang.t(
+                    "Saved \(savedCount) \(savedCount == 1 ? "window position" : "window positions") and closed apps.",
+                    id: "\(savedCount) posisi jendela disimpan dan aplikasi ditutup."
+                )
+            } else {
+                body = lang.t(
+                    "Closed running apps for \(workspace.name).",
+                    id: "Aplikasi berjalan untuk \(workspace.name) ditutup."
+                )
+            }
+            notification?.notify(title: title, body: body)
+        }
+        if store.activeWorkspaceID == id {
+            try? store.setActive(nil)
+        }
+    }
+
+    /// Captures and persists the current window positions for `id`'s running
+    /// apps without quitting them. Returns how many windows were saved.
+    @discardableResult
+    func captureWorkspaceWindowPositions(id: UUID) -> Int {
+        guard let store = workspaceStore,
+              var workspace = store.workspaces.first(where: { $0.id == id }),
+              let recorder = windowPositionRecorder else { return 0 }
+
+        let bundleIDs = uniqueAppIDs(workspace.pinnedApps + workspace.appsToLaunch)
+        let captured = recorder.captureWindows(for: bundleIDs)
+        guard !captured.isEmpty else { return 0 }
+
+        workspace.savedWindowPositions = WindowPlacementSnapshot.merging(
+            existing: workspace.savedWindowPositions,
+            updating: captured
+        )
+        do {
+            try store.update(workspace)
+        } catch {
+            log.error("captureWorkspaceWindowPositions: update failed \(String(describing: error), privacy: .public)")
+            return 0
+        }
+        return captured.count
+    }
+
+    /// Clears all saved window position snapshots for `id`.
+    func clearSavedWindowPositions(id: UUID) {
+        guard let store = workspaceStore,
+              var ws = store.workspaces.first(where: { $0.id == id }),
+              !ws.savedWindowPositions.isEmpty else { return }
+        ws.savedWindowPositions = []
+        try? store.update(ws)
+    }
+
+    private func uniqueAppIDs(_ bundleIDs: [String]) -> [String] {
+        var seen: Set<String> = []
+        return bundleIDs.filter { seen.insert($0).inserted }
     }
 
     /// Returns `true` when the layout was applied (or animation kicked off
@@ -361,6 +514,16 @@ final class Coordinator: ObservableObject {
             await applyWorkspace(id: resolved, force: force)
             return .ok
 
+        case .stopAndSaveWorkspace(let id):
+            guard let resolved = resolveWorkspaceID(id) else { return workspaceNotFound(id) }
+            await stopAndSaveWorkspace(id: resolved)
+            return .ok
+
+        case .captureWorkspacePositions(let id):
+            guard let resolved = resolveWorkspaceID(id) else { return workspaceNotFound(id) }
+            _ = captureWorkspaceWindowPositions(id: resolved)
+            return .ok
+
         case .listWorkspaces:
             let names = workspaceStore?.workspaces.map(\.name).sorted() ?? []
             return .okWithValue(names)
@@ -372,6 +535,27 @@ final class Coordinator: ObservableObject {
         case .setFreeMode(let enabled):
             freeMode = enabled
             return .ok
+        }
+    }
+
+    /// Maps a workspace identifier to its stored ID, or `nil` when no preset
+    /// matches. Shared by the window-position memory commands.
+    private func resolveWorkspaceID(_ id: WorkspaceIdentifier) -> UUID? {
+        guard let store = workspaceStore else { return nil }
+        switch id {
+        case .uuid(let uuid):
+            return store.workspaces.contains(where: { $0.id == uuid }) ? uuid : nil
+        case .name(let name):
+            return store.workspaces
+                .first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?
+                .id
+        }
+    }
+
+    private func workspaceNotFound(_ id: WorkspaceIdentifier) -> AutomationOutcome {
+        switch id {
+        case .uuid(let uuid): return .notFoundWorkspace(uuid.uuidString)
+        case .name(let name): return .notFoundWorkspace(name)
         }
     }
 
@@ -438,7 +622,7 @@ final class Coordinator: ObservableObject {
                     keyCode: binding.keyCode,
                     modifiers: binding.carbonModifiers,
                     handler: { [weak self] in
-                        Task { @MainActor in await self?.applyWorkspace(id: captured) }
+                        Task { @MainActor in await self?.toggleWorkspaceFromHotkey(id: captured) }
                     }
                 )
             }

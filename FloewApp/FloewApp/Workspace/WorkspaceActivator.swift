@@ -31,6 +31,13 @@ final class WorkspaceActivator {
     private let desktopSwitcher: DesktopSwitching?
     private weak var appPolicyEnforcer: WorkspaceAppPolicyEnforcing?
 
+    /// Window-position memory bridges. Optional so previews / tests can build
+    /// an activator without AppKit window plumbing.
+    private let windowPositionRecorder: WindowPositionRecorder?
+    private let windowAnimator: WindowAnimator?
+    private let animationConfig: () -> AnimationConfig
+    private let isLayoutPaused: () -> Bool
+
     private let diagnostics: DiagnosticSink
 
     init(
@@ -42,6 +49,10 @@ final class WorkspaceActivator {
         notifier: NotificationHelper,
         desktopSwitcher: DesktopSwitching? = nil,
         appPolicyEnforcer: WorkspaceAppPolicyEnforcing? = nil,
+        windowPositionRecorder: WindowPositionRecorder? = nil,
+        windowAnimator: WindowAnimator? = nil,
+        animationConfig: @escaping () -> AnimationConfig = { .default },
+        isLayoutPaused: @escaping () -> Bool = { false },
         diagnostics: DiagnosticSink = .noop
     ) {
         self.appLauncher = appLauncher
@@ -52,6 +63,10 @@ final class WorkspaceActivator {
         self.notifier = notifier
         self.desktopSwitcher = desktopSwitcher
         self.appPolicyEnforcer = appPolicyEnforcer
+        self.windowPositionRecorder = windowPositionRecorder
+        self.windowAnimator = windowAnimator
+        self.animationConfig = animationConfig
+        self.isLayoutPaused = isLayoutPaused
         self.diagnostics = diagnostics
     }
 
@@ -61,6 +76,11 @@ final class WorkspaceActivator {
             NSLog("[Floew] WorkspaceActivator.activate: unknown workspace \(workspaceID)")
             return
         }
+
+        // Transient windows appear while apps launch and restore; never let
+        // those overwrite the snapshots we are about to restore.
+        windowPositionRecorder?.beginPause()
+        defer { windowPositionRecorder?.endPause() }
 
         appPolicyEnforcer?.beginActivation(workspaceID: workspaceID)
         defer { appPolicyEnforcer?.finishActivation() }
@@ -124,48 +144,50 @@ final class WorkspaceActivator {
             )))
         }
 
-        // 4. Apply layout(s).
-        // When `displayLayouts` is non-empty, iterate connected screens and
-        // apply the per-display layout (falling back to `layoutID` for screens
-        // without an explicit assignment). Otherwise use the legacy single-
-        // display path (applies to the screen under the mouse).
-        let layoutApplied: Bool
+        // 4. Restore saved window positions first. The configured layout is a
+        // fallback only when the preset has no snapshots or nothing matched.
         let applyStart = Date()
-        if workspace.displayLayouts.isEmpty {
-            if layoutStore.layouts.contains(where: { $0.id == workspace.layoutID }) {
-                layoutApplied = await applyLayout(workspace.layoutID, nil)
-                if !layoutApplied {
-                    notifier.notify(
-                        title: String(localized: "workspace.apply_failed.title"),
-                        body: String(format: String(localized: "workspace.apply_failed.body"), workspace.name)
-                    )
-                }
-            } else {
-                layoutApplied = false
-                notifier.notify(
-                    title: String(localized: "workspace.missing_layout.title"),
-                    body: String(format: String(localized: "workspace.missing_layout.body"), workspace.name)
-                )
+        var restoredAny = false
+        if workspace.rememberWindowPositions,
+           !workspace.savedWindowPositions.isEmpty,
+           let recorder = windowPositionRecorder,
+           let animator = windowAnimator {
+            restoredAny = !recorder.restoreWindows(
+                snapshots: workspace.savedWindowPositions,
+                bundleIDs: launchIDs,
+                animationConfig: animationConfig(),
+                animator: animator
+            ).isEmpty
+            // Cold-launching Electron/browser apps can register their first
+            // AX window slightly after the initial 1.5s settle window. Retry
+            // once before falling back to the preset's configured layout.
+            if !restoredAny, !launchIDs.isEmpty {
+                try? await Task.sleep(for: .milliseconds(1500))
+                restoredAny = !recorder.restoreWindows(
+                    snapshots: workspace.savedWindowPositions,
+                    bundleIDs: launchIDs,
+                    animationConfig: animationConfig(),
+                    animator: animator
+                ).isEmpty
             }
+        }
+        let layoutApplied: Bool
+        let layoutStatus: WorkspaceStepPayload.Status
+        if restoredAny {
+            layoutApplied = true
+            layoutStatus = .ok
+        } else if isLayoutPaused() {
+            // Window layouts are paused by the user: still activate the preset's
+            // apps/Focus cleanly without forcing a tiling layout or error banner.
+            layoutApplied = true
+            layoutStatus = .skipped
         } else {
-            var anyApplied = false
-            for screen in NSScreen.screens {
-                let targetID = workspace.resolvedLayoutID(forDisplay: screen.localizedName)
-                guard layoutStore.layouts.contains(where: { $0.id == targetID }) else { continue }
-                let ok = await applyLayout(targetID, screen)
-                anyApplied = anyApplied || ok
-            }
-            if !anyApplied {
-                notifier.notify(
-                    title: String(localized: "workspace.apply_failed.title"),
-                    body: String(format: String(localized: "workspace.apply_failed.body"), workspace.name)
-                )
-            }
-            layoutApplied = anyApplied
+            layoutApplied = await applyConfiguredLayout(for: workspace)
+            layoutStatus = layoutApplied ? .ok : .failure
         }
         diagnostics.log(.workspaceStep(.init(
             workspaceID: workspaceID, step: .applyLayout,
-            status: layoutApplied ? .ok : .failure,
+            status: layoutStatus,
             durationMs: Int(Date().timeIntervalSince(applyStart) * 1000)
         )))
 
@@ -193,6 +215,46 @@ final class WorkspaceActivator {
         diagnostics.log(.workspaceStep(.init(
             workspaceID: workspaceID, step: .banner, status: .ok, durationMs: 0
         )))
+    }
+
+    /// Applies the preset's configured layout(s). When `displayLayouts` is
+    /// non-empty, iterates connected screens and applies the per-display
+    /// layout (falling back to `layoutID` for screens without an explicit
+    /// assignment). Otherwise uses the legacy single-display path (applies to
+    /// the screen under the mouse).
+    private func applyConfiguredLayout(for workspace: Workspace) async -> Bool {
+        if workspace.displayLayouts.isEmpty {
+            guard layoutStore.layouts.contains(where: { $0.id == workspace.layoutID }) else {
+                notifier.notify(
+                    title: String(localized: "workspace.missing_layout.title"),
+                    body: String(format: String(localized: "workspace.missing_layout.body"), workspace.name)
+                )
+                return false
+            }
+            let applied = await applyLayout(workspace.layoutID, nil)
+            if !applied {
+                notifier.notify(
+                    title: String(localized: "workspace.apply_failed.title"),
+                    body: String(format: String(localized: "workspace.apply_failed.body"), workspace.name)
+                )
+            }
+            return applied
+        }
+
+        var anyApplied = false
+        for screen in NSScreen.screens {
+            let targetID = workspace.resolvedLayoutID(forDisplay: screen.localizedName)
+            guard layoutStore.layouts.contains(where: { $0.id == targetID }) else { continue }
+            let ok = await applyLayout(targetID, screen)
+            anyApplied = anyApplied || ok
+        }
+        if !anyApplied {
+            notifier.notify(
+                title: String(localized: "workspace.apply_failed.title"),
+                body: String(format: String(localized: "workspace.apply_failed.body"), workspace.name)
+            )
+        }
+        return anyApplied
     }
 
     private func uniqueAppIDs(_ bundleIDs: [String]) -> [String] {

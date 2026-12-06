@@ -54,6 +54,7 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 
 ### Fast Launch Workspaces
 - **One-click app stacks** — Launch pinned apps, apply a window layout, and switch Focus modes with a single click or global hotkey (`⌥⌘1`, `⌥⌘2`, …).
+- **Window Position Memory, Save & Close, and Smart Shortcut Toggle** — Click **Save & Close** on any running preset (or press its global shortcut a second time while active) to snapshot every app window's exact position, size, and display and gently close them; press the shortcut again or click **Launch & Restore** to bring every window right back where you left it.
 - **Live running status** — See which apps in your preset are already running right from the menu bar popover.
 - **Auto-triggers** — Automatically switch workspaces when connecting/disconnecting an external monitor, at scheduled times, or on calendar events.
 - **Always ready** — Pausing automatic window layouts never interrupts Fast Launch presets or hotkeys.
@@ -118,6 +119,8 @@ Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (
 | URL Scheme | Action |
 |---|---|
 | `floew://workspace/<name-or-uuid>` | Launch a Fast Launch workspace by name or UUID |
+| `floew://workspace/<name-or-uuid>/stop` | Snapshot window positions, enable memory, and gently quit the workspace's apps |
+| `floew://workspace/<name-or-uuid>/capture` | Snapshot the workspace's current window positions without quitting apps |
 | `floew://layout/<name-or-uuid>?screen=primary` | Apply a window layout on the primary or active display |
 | `floew://free-mode/toggle` | Toggle paused window layouts (`on` / `off` / `toggle`) |
 
@@ -132,14 +135,14 @@ Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (
 git clone https://github.com/AmmarArief/Floew.git
 cd Floew
 
-# Run the core unit test suite (513 tests)
+# Run the core unit test suite (552 tests)
 swift test
 
 # Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
-# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.1.5.dmg)
-./scripts/build-dmg.sh 1.1.5
+# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.2.0.dmg)
+./scripts/build-dmg.sh 1.2.0
 
 # Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py
@@ -153,7 +156,7 @@ python3 scripts/generate-icon.py
 Floew/
 ├── Sources/FloewCore/      # Framework-neutral Swift package (layouts, tiling engine,
 │                           #   Keep Awake engine, stores, URL router, hotkey models)
-├── Tests/FloewCoreTests/   # 513 SwiftPM unit tests covering core logic & persistence
+├── Tests/FloewCoreTests/   # 552 SwiftPM unit tests covering core logic & persistence
 ├── FloewApp/               # Native SwiftUI + AppKit menu bar app, AX integration,
 │                           #   AppIntents, Keep Awake controller, and Settings UI
 ├── docs/

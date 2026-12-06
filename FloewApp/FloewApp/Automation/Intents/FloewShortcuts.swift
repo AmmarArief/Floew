@@ -1,6 +1,6 @@
 import AppIntents
 
-/// Surfaces all 5 intents in Shortcuts.app, Spotlight, and Siri.
+/// Surfaces Floew intents in Shortcuts.app, Spotlight, and Siri.
 /// Phrases prefix with `\(.applicationName)` to disambiguate from
 /// macOS-system "workspace" / "layout" vocabulary.
 struct FloewShortcuts: AppShortcutsProvider {
@@ -13,6 +13,14 @@ struct FloewShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Activate Workspace",
             systemImageName: "bolt.square"
+        )
+        AppShortcut(
+            intent: StopWorkspaceIntent(),
+            phrases: [
+                "Save and stop \(\.$workspace) in \(.applicationName)"
+            ],
+            shortTitle: "Save & Stop Workspace",
+            systemImageName: "stop.fill"
         )
         AppShortcut(
             intent: ApplyLayoutIntent(),

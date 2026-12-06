@@ -1,56 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
   <title id="title">Floew macOS App Icon</title>
   <defs>
-    <!-- Refined overhead studio light falloff on matte ceramic surface -->
-    <linearGradient id="bg-light" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+    <!-- Rich Apple-style cobalt ocean gradient background -->
+    <linearGradient id="bg-ocean" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F80FF"/>
+      <stop offset="52%" stop-color="#1A54E8"/>
+      <stop offset="100%" stop-color="#1035AD"/>
+    </linearGradient>
+
+    <!-- Soft overhead studio light sheen near top edge -->
+    <radialGradient id="top-sheen" cx="50%" cy="6%" r="64%" fx="50%" fy="4%">
+      <stop offset="0%" stop-color="#8FC6FF" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#4A90FF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#1A54E8" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Crisp pure-white sailboat gradient catching overhead studio light -->
+    <linearGradient id="white-sail" x1="512" y1="200" x2="512" y2="820" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="48%" stop-color="#F8F7F2"/>
-      <stop offset="100%" stop-color="#E7E6DF"/>
+      <stop offset="72%" stop-color="#F5F9FF"/>
+      <stop offset="100%" stop-color="#DCEBFF"/>
     </linearGradient>
 
-    <!-- Soft overhead daylight sheen near top edge -->
-    <radialGradient id="top-sheen" cx="50%" cy="6%" r="62%" fx="50%" fy="4%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.90"/>
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Whisper-subtle cobalt ambient glow blooming softly behind the sailboat -->
-    <radialGradient id="ambient-glow" cx="50%" cy="56%" r="44%">
-      <stop offset="0%" stop-color="#3B7BFF" stop-opacity="0.16"/>
-      <stop offset="55%" stop-color="#235FF0" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#235FF0" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Tactile directional cobalt gradient for sails (catches overhead studio light) -->
-    <linearGradient id="sail-grad" x1="512" y1="205" x2="512" y2="635" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4B8BFF"/>
-      <stop offset="48%" stop-color="#2563F4"/>
-      <stop offset="100%" stop-color="#194AD4"/>
-    </linearGradient>
-
-    <!-- Slightly richer maritime cobalt gradient for the flowing waves -->
-    <linearGradient id="wave-grad" x1="130" y1="530" x2="890" y2="825" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3372FF"/>
-      <stop offset="52%" stop-color="#205AE8"/>
-      <stop offset="100%" stop-color="#143FB8"/>
-    </linearGradient>
-
-    <!-- Two-layer sculpted elevation shadow (ambient spread + crisp contact shadow) -->
+    <!-- Sculpted maritime elevation shadow for crisp separation at Dock sizes -->
     <filter id="mark-shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#133B9E" flood-opacity="0.24"/>
-      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#0F2D7A" flood-opacity="0.14"/>
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#071B5E" flood-opacity="0.40"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#061447" flood-opacity="0.22"/>
     </filter>
   </defs>
 
-  <rect width="1024" height="1024" fill="url(#bg-light)"/>
+  <rect width="1024" height="1024" fill="url(#bg-ocean)"/>
   <rect width="1024" height="1024" fill="url(#top-sheen)"/>
-  <rect width="1024" height="1024" fill="url(#ambient-glow)"/>
 
-  <g id="symbol" filter="url(#mark-shadow)">
-    <path fill="url(#sail-grad)" d="M 505.0 204.8 L 247.0 634.0 C 341.2 613.9 428.8 576.3 505.0 543.7 Z"/>
-    <path fill="url(#sail-grad)" d="M 530.4 221.4 L 689.4 483.4 C 632.4 493.4 579.9 510.0 530.4 530.1 Z"/>
-    <path fill="url(#wave-grad)" d="M 130.9 664.1 C 279.9 684.2 411.3 629.0 568.9 558.7 C 691.6 506.0 801.1 518.5 893.1 573.8 C 796.7 553.7 700.3 581.3 586.5 649.1 C 428.8 741.9 271.1 794.6 130.9 664.1 Z"/>
-    <path fill="url(#wave-grad)" d="M 411.3 792.1 C 503.2 760.5 621.5 656.6 796.7 651.6 C 691.6 693.2 586.5 827.3 411.3 792.1 Z"/>
+  <g id="symbol" transform="translate(512 504) scale(0.96 1.04) translate(-512 -512)" filter="url(#mark-shadow)">
+    <path fill="url(#white-sail)" d="M 505.0 204.8 L 247.0 634.0 C 341.2 613.9 428.8 576.3 505.0 543.7 Z"/>
+    <path fill="url(#white-sail)" d="M 530.4 221.4 L 689.4 483.4 C 632.4 493.4 579.9 510.0 530.4 530.1 Z"/>
+    <path fill="url(#white-sail)" stroke="url(#white-sail)" stroke-width="6" stroke-linejoin="round" d="M 130.9 664.1 C 279.9 684.2 411.3 629.0 568.9 558.7 C 691.6 506.0 801.1 518.5 893.1 573.8 C 796.7 553.7 700.3 581.3 586.5 649.1 C 428.8 741.9 271.1 794.6 130.9 664.1 Z"/>
+    <path fill="url(#white-sail)" stroke="url(#white-sail)" stroke-width="6" stroke-linejoin="round" d="M 411.3 792.1 C 503.2 760.5 621.5 656.6 796.7 651.6 C 691.6 693.2 586.5 827.3 411.3 792.1 Z"/>
   </g>
 </svg>

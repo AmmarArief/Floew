@@ -12,6 +12,7 @@ import FloewCore
 /// per Cross-cutting §1 — the catalog key carries a `%@` placeholder.
 struct WorkspaceEditorView: View {
     @EnvironmentObject var settingsVM: SettingsStoreViewModel
+    @EnvironmentObject var coordinator: Coordinator
     let workspace: Workspace
     @State private var draft: Workspace
     /// Last-committed snapshot in `WorkspaceStore`. Used to classify edit
@@ -79,14 +80,15 @@ struct WorkspaceEditorView: View {
 
                         SettingsDivider()
 
-                        LayoutPickerView(
-                            selectedID: $draft.layoutID,
-                            layoutStore: layoutStore
-                        )
-
-                        SettingsDivider()
-
                         HotkeyField(chord: $draft.hotkey, lang: lang)
+
+                        Text(lang.t(
+                            "Press once to launch & restore windows; press again while active to save positions & close apps.",
+                            id: "Tekan sekali untuk buka & pulihkan jendela; tekan lagi saat aktif untuk simpan posisi & tutup aplikasi."
+                        ))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                         if let err = saveError {
                             HStack(spacing: 6) {
@@ -101,16 +103,85 @@ struct WorkspaceEditorView: View {
                 }
             }
 
-            // MARK: Displays
+            // MARK: Window Placement Memory
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionHeading(lang.t("Displays", id: "Layar"))
+                SettingsSectionHeading(lang.t("Window placement memory", id: "Ingat posisi window"))
 
                 SettingsCard {
-                    DisplayLayoutsEditor(
-                        displayLayouts: $draft.displayLayouts,
-                        fallbackLayoutID: draft.layoutID,
-                        layoutStore: layoutStore
-                    )
+                    VStack(alignment: .leading, spacing: 14) {
+                        SettingsToggleRow(
+                            title: lang.t(
+                                "Remember last window positions",
+                                id: "Ingat posisi window terakhir"
+                            ),
+                            subtitle: lang.t(
+                                "Saves each app's window position, size, and display when closed or stopped, and restores them on Fast Launch.",
+                                id: "Menyimpan posisi, ukuran, dan layar tiap aplikasi saat ditutup atau dihentikan, lalu memulihkannya saat Fast Launch."
+                            ),
+                            isOn: $draft.rememberWindowPositions
+                        )
+
+                        if draft.rememberWindowPositions || !draft.savedWindowPositions.isEmpty {
+                            SettingsDivider()
+
+                            HStack(spacing: 8) {
+                                savedWindowPositionsPill
+                                Spacer(minLength: 8)
+                                SettingsPillButton(
+                                    title: lang.t("Capture now", id: "Simpan sekarang"),
+                                    systemImage: "camera.viewfinder",
+                                    action: captureWindowPositionsNow
+                                )
+                                SettingsPillButton(
+                                    title: lang.t("Clear saved", id: "Hapus tersimpan"),
+                                    systemImage: "trash",
+                                    role: .destructive,
+                                    isDisabled: draft.savedWindowPositions.isEmpty,
+                                    action: clearSavedWindowPositions
+                                )
+                            }
+
+                            Text(lang.t(
+                                "Restores position, size, and display. macOS does not let apps assign windows to Mission Control Spaces.",
+                                id: "Memulihkan posisi, ukuran, dan layar. macOS tidak mengizinkan aplikasi menetapkan window ke Space Mission Control."
+                            ))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
+            // MARK: Layout & Displays
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Layout & Displays", id: "Tata Letak & Layar"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        LayoutPickerView(
+                            selectedID: $draft.layoutID,
+                            layoutStore: layoutStore
+                        )
+
+                        if draft.rememberWindowPositions {
+                            Text(lang.t(
+                                "Used as fallback when no saved window positions exist for this preset.",
+                                id: "Dipakai sebagai cadangan saat belum ada posisi jendela tersimpan untuk preset ini."
+                            ))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        SettingsDivider()
+
+                        DisplayLayoutsEditor(
+                            displayLayouts: $draft.displayLayouts,
+                            fallbackLayoutID: draft.layoutID,
+                            layoutStore: layoutStore
+                        )
+                    }
                 }
             }
 
@@ -288,6 +359,68 @@ struct WorkspaceEditorView: View {
         )
     }
 
+    /// Count pill: how many window snapshots Fast Launch will restore.
+    private var savedWindowPositionsPill: some View {
+        let count = draft.savedWindowPositions.count
+        let hasSaved = count > 0
+        // Green only when Fast Launch will actually restore these snapshots;
+        // stored-but-ignored looks calm instead of falsely ready.
+        let willRestore = hasSaved && draft.rememberWindowPositions
+        let label: String
+        if count == 0 {
+            label = lang.t("No positions saved yet", id: "Belum ada posisi tersimpan")
+        } else if count == 1 {
+            label = lang.t("1 window saved", id: "1 window tersimpan")
+        } else {
+            label = String(
+                format: lang.t("%d windows saved", id: "%d window tersimpan"),
+                count
+            )
+        }
+
+        return HStack(spacing: 6) {
+            Image(systemName: willRestore ? "checkmark.circle.fill" : "circle.dashed")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(willRestore ? Color(red: 0.22, green: 0.78, blue: 0.44) : Color.secondary)
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(willRestore ? Color.primary.opacity(0.88) : Color.secondary)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(willRestore ? Color.green.opacity(0.12) : Color.primary.opacity(0.06))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    willRestore ? Color.green.opacity(0.24) : Color.primary.opacity(0.08),
+                    lineWidth: 0.75
+                )
+        )
+        .animation(.easeInOut(duration: 0.15), value: willRestore)
+    }
+
+    private func captureWindowPositionsNow() {
+        let id = draft.id
+        coordinator.captureWorkspaceWindowPositions(id: id)
+        guard let refreshed = workspaceStore.store.workspaces.first(where: { $0.id == id }) else { return }
+        // Mirror baseline first so `handleDraftChange` sees no diff and cannot
+        // write the pre-capture snapshot back over the fresh one.
+        savedBaseline.rememberWindowPositions = refreshed.rememberWindowPositions
+        savedBaseline.savedWindowPositions = refreshed.savedWindowPositions
+        draft.rememberWindowPositions = refreshed.rememberWindowPositions
+        draft.savedWindowPositions = refreshed.savedWindowPositions
+    }
+
+    private func clearSavedWindowPositions() {
+        guard !draft.savedWindowPositions.isEmpty else { return }
+        coordinator.clearSavedWindowPositions(id: draft.id)
+        savedBaseline.savedWindowPositions = []
+        draft.savedWindowPositions = []
+    }
+
     private func handleDraftChange(_ newValue: Workspace) {
         switch newValue.autoSaveMode(comparedTo: savedBaseline) {
         case .none:
@@ -322,10 +455,21 @@ struct WorkspaceEditorView: View {
         if draft == savedBaseline {
             savedBaseline = external
             draft = external
-        } else if external.isPinned != savedBaseline.isPinned {
-            // Preserve active text typing while mirroring menu-bar pin toggles.
-            savedBaseline.isPinned = external.isPinned
-            draft.isPinned = external.isPinned
+        } else {
+            // Preserve active text typing while mirroring out-of-band updates
+            // (menu-bar pin toggles, auto-captured window snapshots, Capture/Clear).
+            if external.isPinned != savedBaseline.isPinned {
+                savedBaseline.isPinned = external.isPinned
+                draft.isPinned = external.isPinned
+            }
+            if external.savedWindowPositions != savedBaseline.savedWindowPositions {
+                savedBaseline.savedWindowPositions = external.savedWindowPositions
+                draft.savedWindowPositions = external.savedWindowPositions
+            }
+            if external.rememberWindowPositions != savedBaseline.rememberWindowPositions {
+                savedBaseline.rememberWindowPositions = external.rememberWindowPositions
+                draft.rememberWindowPositions = external.rememberWindowPositions
+            }
         }
     }
 

@@ -31,6 +31,10 @@ final class TriggerSupervisor {
     /// @MainActor isolation makes the read-modify-write atomic.
     private var activationInFlight: Bool = false
 
+    /// Read-only view so `Coordinator` can ignore hotkey toggle presses while a
+    /// workspace activation is still launching and restoring windows.
+    var isActivationInFlight: Bool { activationInFlight }
+
     private let diagnostics: DiagnosticSink
     private var storeObserver: Cancellable?
     private var isRunning = false

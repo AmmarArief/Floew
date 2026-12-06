@@ -63,6 +63,8 @@ final class WorkspaceStoreViewModel: ObservableObject {
             focusMode: source.focusMode,
             hotkey: nil,
             triggers: [],
+            rememberWindowPositions: source.rememberWindowPositions,
+            savedWindowPositions: [],
             isPresetSeed: false,
             isModified: false
         )
