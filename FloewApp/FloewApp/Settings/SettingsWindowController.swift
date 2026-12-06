@@ -55,11 +55,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         if #available(macOS 26.0, *) {
             // Tahoe-style chrome: sidebar glass floats edge-to-edge under a
-            // transparent title bar. window.title stays set above for Mission
-            // Control / App Exposé / accessibility.
+            // transparent unified title bar enclosing the traffic lights.
+            // window.title stays set above for Mission Control / App Exposé / accessibility.
             window.styleMask.insert(.fullSizeContentView)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
+            window.toolbarStyle = .unified
         }
         super.init(window: window)
         window.delegate = self

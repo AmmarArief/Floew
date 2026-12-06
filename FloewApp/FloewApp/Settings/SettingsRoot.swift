@@ -130,6 +130,7 @@ struct SettingsRoot: View {
                 .padding(.bottom, 10)
             }
             .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 254)
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch navigation.selectedTab {
@@ -158,7 +159,20 @@ struct SettingsRoot: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .modifier(DetailTabChrome())
+            .modifier(DetailTabChrome(
+                title: lang.t("Floew Settings", id: "Pengaturan Floew"),
+                needsUnifiedToolbarPlaceholder: !tabHasOwnToolbar(navigation.selectedTab)
+            ))
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    private func tabHasOwnToolbar(_ tab: Tab) -> Bool {
+        switch tab {
+        case .workspaces, .layouts:
+            return true
+        case .interaction, .hotkeys, .advanced, .about, .whatsNew:
+            return false
         }
     }
 
@@ -205,13 +219,41 @@ struct SettingsRoot: View {
 }
 
 private struct DetailTabChrome: ViewModifier {
+    let title: String
+    let needsUnifiedToolbarPlaceholder: Bool
+
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
             content
-                .navigationTitle("settings.window.title")
+                .navigationTitle(title)
                 .scrollContentBackground(.hidden)
+                .toolbar {
+                    if needsUnifiedToolbarPlaceholder {
+                        // Keep the unified NSToolbar mounted on tabs without
+                        // toolbar buttons so macOS 26 keeps the sidebar merged
+                        // seamlessly behind the close/minimize/zoom controls.
+                        ToolbarItem(placement: .primaryAction) {
+                            Color.clear
+                                .frame(width: 1, height: 1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                }
         } else {
             content
+                .navigationTitle(title)
+                .toolbar {
+                    if needsUnifiedToolbarPlaceholder {
+                        ToolbarItem(placement: .automatic) {
+                            Color.clear
+                                .frame(width: 1, height: 1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
         }
     }
 }
