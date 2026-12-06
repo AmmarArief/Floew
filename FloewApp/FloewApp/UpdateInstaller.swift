@@ -28,7 +28,15 @@ import os
 /// re-prompt.
 @MainActor
 final class UpdateInstaller: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case downloading(progress: Double?)
+        case verifying
+        case installing
+    }
+
     @Published private(set) var isInstalling = false
+    @Published private(set) var phase: Phase = .idle
     @Published private(set) var statusMessage: String?
     @Published private(set) var lastError: String?
 
@@ -63,36 +71,42 @@ final class UpdateInstaller: ObservableObject {
     }
 
     /// Kicks off the full download → verify → install → quit flow. On
-    /// success this function does not return — Scene quits before the helper
+    /// success this function does not return — Floew quits before the helper
     /// finishes. On failure, `lastError` is populated.
     func install(dmgURL: URL, version: String) async {
         guard !isInstalling else { return }
         isInstalling = true
-        defer { isInstalling = false }
+        phase = .downloading(progress: 0)
+        defer {
+            isInstalling = false
+            phase = .idle
+        }
 
         do {
             statusMessage = String(format: String(localized: "update.installer.downloading"), version)
             log.info("downloading \(dmgURL.absoluteString, privacy: .public)")
             let dmgPath = try await downloadDMG(from: dmgURL, version: version)
 
+            phase = .verifying
             statusMessage = String(localized: "update.installer.verifying")
             try verifyDMGSignature(dmgPath: dmgPath)
 
+            phase = .installing
             statusMessage = String(localized: "update.installer.installing")
             try launchHelperScript(dmgPath: dmgPath)
 
-            // Helper waits for our PID — quit FastLaunch now so the helper can
+            // Helper waits for our PID — quit Floew now so the helper can
             // proceed with the file replacement.
-            log.info("install handoff complete; quitting FastLaunch to let helper run")
+            log.info("install handoff complete; quitting Floew to let helper run")
             NSApp.terminate(nil)
         } catch {
             log.error("install failed: \(String(describing: error), privacy: .public)")
             lastError = String(describing: error)
             statusMessage = nil
 
-            // Surface to the user via macOS notification — they triggered an
+            // Surface to the user via macOS alert — they triggered an
             // install and got nothing visible, so without this they'd assume
-            // the menu item is broken.
+            // the update button is broken.
             let alert = NSAlert()
             alert.messageText = String(localized: "update.installer.failed.title")
             alert.informativeText = lastError ?? ""
@@ -100,6 +114,30 @@ final class UpdateInstaller: ObservableObject {
             alert.addButton(withTitle: String(localized: "common.ok"))
             alert.runModal()
         }
+    }
+
+    /// Used strictly when launched with `FLOEW_PREVIEW_UPDATE` to preview the
+    /// live downloading progress bar without modifying the installed app.
+    func runPreviewDownloadSimulation(version: String) async {
+        guard !isInstalling else { return }
+        isInstalling = true
+        defer {
+            isInstalling = false
+            phase = .idle
+            statusMessage = nil
+        }
+
+        statusMessage = "Downloading Floew v\(version)…"
+        for step in 0...100 {
+            phase = .downloading(progress: Double(step) / 100.0)
+            try? await Task.sleep(for: .milliseconds(35))
+        }
+        phase = .verifying
+        statusMessage = "Verifying signature…"
+        try? await Task.sleep(for: .milliseconds(600))
+        phase = .installing
+        statusMessage = "Installing…"
+        try? await Task.sleep(for: .milliseconds(600))
     }
 
     // MARK: - Download
@@ -117,17 +155,34 @@ final class UpdateInstaller: ObservableObject {
         try? FileManager.default.removeItem(at: dest)
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 60
-        let (tempURL, response) = try await URLSession.shared.download(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw NSError(
-                domain: "UpdateInstaller", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(code))"]
-            )
+        request.timeoutInterval = 120
+
+        let tempURL = try await performTrackedDownload(request: request) { [weak self] progress in
+            Task { @MainActor [weak self] in
+                guard let self, self.isInstalling else { return }
+                self.phase = .downloading(progress: progress)
+            }
         }
         try FileManager.default.moveItem(at: tempURL, to: dest)
         return dest
+    }
+
+    private func performTrackedDownload(
+        request: URLRequest,
+        onProgress: @escaping @Sendable (Double?) -> Void
+    ) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            let delegate = DownloadProgressDelegate(
+                onProgress: onProgress,
+                onComplete: { result in
+                    continuation.resume(with: result)
+                }
+            )
+            let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+            let task = session.downloadTask(with: request)
+            delegate.attachSession(session)
+            task.resume()
+        }
     }
 
     // MARK: - Signature verification
@@ -276,5 +331,99 @@ final class UpdateInstaller: ObservableObject {
 
     private func escapeShell(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
+private nonisolated final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Double?) -> Void
+    private var onComplete: ((Result<URL, Error>) -> Void)?
+    private var session: URLSession?
+    private let lock = NSLock()
+    private var downloadedFileURL: URL?
+
+    init(
+        onProgress: @escaping @Sendable (Double?) -> Void,
+        onComplete: @escaping (Result<URL, Error>) -> Void
+    ) {
+        self.onProgress = onProgress
+        self.onComplete = onComplete
+    }
+
+    func attachSession(_ session: URLSession) {
+        lock.lock()
+        self.session = session
+        lock.unlock()
+    }
+
+    private func finish(with result: Result<URL, Error>) {
+        lock.lock()
+        let completion = onComplete
+        onComplete = nil
+        let attached = session
+        session = nil
+        lock.unlock()
+        attached?.finishTasksAndInvalidate()
+        completion?(result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        if totalBytesExpectedToWrite > 0 {
+            let fraction = min(max(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite), 0), 1)
+            onProgress(fraction)
+        } else {
+            onProgress(nil)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
+            finish(with: .failure(NSError(
+                domain: "UpdateInstaller",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(http.statusCode))"]
+            )))
+            return
+        }
+        // Copy out of URLSession's ephemeral temp location before returning from
+        // this delegate callback, otherwise URLSession deletes it immediately.
+        let safeTemp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("floew-dl-\(UUID().uuidString).dmg")
+        do {
+            try FileManager.default.moveItem(at: location, to: safeTemp)
+            lock.lock()
+            downloadedFileURL = safeTemp
+            lock.unlock()
+            onProgress(1.0)
+            finish(with: .success(safeTemp))
+        } catch {
+            finish(with: .failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(with: .failure(error))
+        } else {
+            lock.lock()
+            let hasFile = downloadedFileURL != nil
+            lock.unlock()
+            if !hasFile {
+                finish(with: .failure(NSError(
+                    domain: "UpdateInstaller",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Download ended unexpectedly without a file."]
+                )))
+            }
+        }
     }
 }

@@ -53,8 +53,8 @@ struct MenuBarContentView: View {
     // changes from environment objects.
     @ObservedObject var coordinator: Coordinator
     @EnvironmentObject var appDelegate: AppDelegate
-    @EnvironmentObject var updateChecker: UpdateChecker
-    @EnvironmentObject var updateInstaller: UpdateInstaller
+    @ObservedObject var updateChecker: UpdateChecker
+    @ObservedObject var updateInstaller: UpdateInstaller
     @ObservedObject var workspaceStore: WorkspaceStoreViewModel
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
@@ -88,14 +88,15 @@ struct MenuBarContentView: View {
         let _ = coordinator.layoutListVersion
 
         VStack(alignment: .leading, spacing: 9) {
+            if updateInstaller.isInstalling {
+                updateProgressBanner
+            } else if let version = updateChecker.availableVersion {
+                updateBanner(version: version)
+            }
+
             brandHeader
 
             tabBar
-
-            if let version = updateChecker.availableVersion,
-               let releaseURL = updateChecker.releasePageURL {
-                updateBanner(version: version, releaseURL: releaseURL)
-            }
 
             if starPrompt.shouldPrompt {
                 starPromptBanner
@@ -670,29 +671,105 @@ struct MenuBarContentView: View {
         }
     }
 
-    private func updateBanner(version: String, releaseURL: URL) -> some View {
+    private var updateProgressBanner: some View {
+        let labelText: String
+        let fraction: Double?
+        switch updateInstaller.phase {
+        case .downloading(let progress):
+            labelText = lang.t("Downloading\nupdate…", id: "Mengunduh\npembaruan…")
+            fraction = progress
+        case .verifying:
+            labelText = lang.t("Verifying\nupdate…", id: "Memverifikasi\npembaruan…")
+            fraction = 1.0
+        case .installing:
+            labelText = lang.t("Installing\nupdate…", id: "Memasang\npembaruan…")
+            fraction = 1.0
+        case .idle:
+            labelText = lang.t("Updating…", id: "Memperbarui…")
+            fraction = nil
+        }
+
+        return HStack(alignment: .center, spacing: 10) {
+            Text(labelText)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineSpacing(1)
+                .fixedSize(horizontal: true, vertical: true)
+
+            GeometryReader { geo in
+                let fillWidth = fraction.map { max(6, geo.size.width * CGFloat(min(max($0, 0), 1))) }
+                    ?? geo.size.width * 0.45
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(height: 4.5)
+                    Capsule()
+                        .fill(Color(red: 0.20, green: 0.52, blue: 1.0))
+                        .frame(width: fillWidth, height: 4.5)
+                        .animation(.easeOut(duration: 0.16), value: fraction)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 14)
+
+            if let fraction {
+                Text("\(Int(round(fraction * 100)))%")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 32, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.065))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.11), lineWidth: 0.75)
+        )
+    }
+
+    private func updateBanner(version: String) -> some View {
         Button {
             closePanel()
-            handleUpdateClick(version: version, releaseURL: releaseURL)
+            appDelegate.presentUpdateFlow()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 13))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.white)
-                Text(String(format: String(localized: "menu.update.available"), version))
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(lang.t("Update available", id: "Pembaruan tersedia"))
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("\(lang.t("Version", id: "Versi")) \(version)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+
+                Spacer(minLength: 6)
+
+                Text(lang.t("Update", id: "Perbarui"))
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Self.activePillBlue)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(.white))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Self.activePillBlue)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(red: 0.16, green: 0.50, blue: 0.98))
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.white.opacity(0.16), lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -918,34 +995,6 @@ struct MenuBarContentView: View {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
-    }
-
-    private func handleUpdateClick(version: String, releaseURL: URL) {
-        guard let dmgURL = updateChecker.dmgURL else {
-            NSWorkspace.shared.open(releaseURL)
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = String(
-            format: String(localized: "update.install.alert.title"),
-            version
-        )
-        alert.informativeText = String(localized: "update.install.alert.body")
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: String(localized: "update.install.alert.install_and_restart"))
-        alert.addButton(withTitle: String(localized: "update.install.alert.release_notes"))
-        alert.addButton(withTitle: String(localized: "update.install.alert.later"))
-        let response = alert.runModal()
-        switch response {
-        case .alertFirstButtonReturn:
-            Task { @MainActor in
-                await updateInstaller.install(dmgURL: dmgURL, version: version)
-            }
-        case .alertSecondButtonReturn:
-            NSWorkspace.shared.open(releaseURL)
-        default:
-            break
-        }
     }
 
     private func activate(workspace: Workspace) {

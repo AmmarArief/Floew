@@ -69,6 +69,7 @@ struct SettingsRoot: View {
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
+    let openUpdateModal: () -> Void
     let exportDiagnostics: () async -> Void
 
     @State private var searchQuery: String = ""
@@ -154,6 +155,7 @@ struct SettingsRoot: View {
                 case .about:
                     AboutTab(
                         reopenWelcome: reopenWelcome,
+                        openUpdateModal: openUpdateModal,
                         exportDiagnostics: exportDiagnostics,
                         openWhatsNew: { navigation.selectedTab = .whatsNew }
                     )

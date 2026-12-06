@@ -87,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             reopenWelcome: { [weak self] in
                 self?.firstLaunchWindow.show()
             },
+            openUpdateModal: { [weak self] in
+                self?.presentUpdateFlow(forceWhatsNew: true)
+            },
             exportDiagnostics: { [weak self] in
                 await self?.runDiagnosticsExport()
             }
@@ -187,6 +190,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         c.onOpenSettings = { [weak self] in self?.openSettings() }
         c.afterDismiss = { [weak self] in
             self?.openOnboardingIfMissingAX()
+        }
+        return c
+    }()
+
+    @MainActor
+    private lazy var updateReleaseWindow: UpdateReleaseWindowController = {
+        let c = UpdateReleaseWindowController(
+            updateChecker: updateChecker,
+            updateInstaller: updateInstaller,
+            settingsVM: settingsVM
+        )
+        c.onInstallRequested = { [weak self] in
+            self?.startAvailableUpdateInstall()
         }
         return c
     }()
@@ -371,6 +387,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     func openSettings(tab: SettingsRoot.Tab? = nil) {
         settingsWindow.show(tab: tab)
+    }
+
+    /// Presents the "What's New" update modal unless the user opted to skip
+    /// release notes before updating (in which case install starts right away).
+    @MainActor
+    func presentUpdateFlow(forceWhatsNew: Bool = false) {
+        guard updateChecker.availableVersion != nil else { return }
+        if !forceWhatsNew && updateChecker.skipWhatsNewBeforeUpdate {
+            startAvailableUpdateInstall()
+        } else {
+            updateReleaseWindow.show()
+        }
+    }
+
+    @MainActor
+    private func startAvailableUpdateInstall() {
+        guard let version = updateChecker.availableVersion else { return }
+        updateReleaseWindow.hide()
+        if let dmgURL = updateChecker.dmgURL {
+            menuBarController?.open()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.updateInstaller.install(dmgURL: dmgURL, version: version)
+            }
+        } else if updateChecker.isPreviewMode {
+            menuBarController?.open()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.updateInstaller.runPreviewDownloadSimulation(version: version)
+            }
+        } else if let releaseURL = updateChecker.releasePageURL {
+            NSWorkspace.shared.open(releaseURL)
+        }
     }
 
     /// Shows the welcome window on the very first launch, regardless of

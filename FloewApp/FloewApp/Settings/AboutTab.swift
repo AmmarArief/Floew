@@ -5,6 +5,7 @@ import FloewCore
 /// Settings → About tab (hero identity card, update status, and diagnostics).
 struct AboutTab: View {
     var reopenWelcome: () -> Void
+    var openUpdateModal: () -> Void
     var exportDiagnostics: () async -> Void
     var openWhatsNew: () -> Void
 
@@ -95,10 +96,8 @@ struct AboutTab: View {
                                 Text(lang.t("Floew v\(available) is available.", id: "Floew v\(available) tersedia."))
                                     .font(.system(size: 13, weight: .medium))
                                 Spacer()
-                                if let url = updateChecker.releasePageURL {
-                                    SettingsPillButton(title: lang.t("Open Release", id: "Buka Rilis")) {
-                                        NSWorkspace.shared.open(url)
-                                    }
+                                SettingsPillButton(title: lang.t("Update", id: "Perbarui")) {
+                                    openUpdateModal()
                                 }
                             } else {
                                 Image(systemName: "checkmark.circle.fill")

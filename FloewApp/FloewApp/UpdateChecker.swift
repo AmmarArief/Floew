@@ -21,11 +21,22 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var availableVersion: String?
     @Published private(set) var releasePageURL: URL?
     @Published private(set) var dmgURL: URL?
+    @Published private(set) var releaseNotes: String?
     @Published private(set) var lastCheckedAt: Date?
     @Published private(set) var isChecking: Bool = false
+    private(set) var isPreviewMode: Bool = false
+    @Published var skipWhatsNewBeforeUpdate: Bool {
+        didSet {
+            UserDefaults.standard.set(skipWhatsNewBeforeUpdate, forKey: Self.skipWhatsNewKey)
+        }
+    }
+
+    private static let skipWhatsNewKey = "com.ammar.Floew.UpdateChecker.skipWhatsNewBeforeUpdate"
 
     init() {
         self.lastCheckedAt = UserDefaults.standard.object(forKey: "com.ammar.Floew.UpdateChecker.lastCheckedAt") as? Date
+        self.skipWhatsNewBeforeUpdate = UserDefaults.standard.bool(forKey: Self.skipWhatsNewKey)
+        applyPreviewUpdateIfRequested()
     }
 
     /// The full release listing, **not** `releases/latest`.
@@ -113,6 +124,9 @@ final class UpdateChecker: ObservableObject {
     }
 
     private func performCheck() async {
+        if applyPreviewUpdateIfRequested() {
+            return
+        }
         isChecking = true
         defer { isChecking = false }
         let now = Date()
@@ -149,6 +163,7 @@ final class UpdateChecker: ObservableObject {
 
             self.availableVersion = Self.normalizeTag(release.tagName)
             self.releasePageURL = url
+            self.releaseNotes = release.body
             // First .dmg asset wins. Releases bundling multiple DMGs (e.g.
             // separate Apple Silicon / Intel slices) would need extra
             // routing here, but v0.5.3+ ships a single universal DMG.
@@ -162,6 +177,34 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    @discardableResult
+    private func applyPreviewUpdateIfRequested() -> Bool {
+        guard let preview = ProcessInfo.processInfo.environment["FLOEW_PREVIEW_UPDATE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !preview.isEmpty else {
+            return false
+        }
+        self.isPreviewMode = true
+        self.availableVersion = Self.normalizeTag(preview)
+        self.releasePageURL = URL(string: "https://github.com/AmmarArief/Floew/releases")
+        self.dmgURL = nil
+        self.releaseNotes = """
+        ## Summary
+        Floew v\(Self.normalizeTag(preview)) introduces a blue menu bar update indicator, a dedicated What's New release preview window, live English / Bahasa Indonesia switching, and instant auto-save across Settings.
+
+        ## Added
+        - Blue menu bar logo highlight and top popover banner whenever a newer Floew release is ready.
+        - Native What's New release notes modal with one-click Download and install.
+        - Live English and Bahasa Indonesia language switcher in Quick Controls and Settings.
+        - Instant auto-save across Fast Launch presets and Window Layouts with zero Save buttons.
+
+        ## Changed
+        - Centered menu bar popover directly below Floew's icon with a native top caret arrow.
+        - Simplified the menu bar popover into 3 clear tabs: Launch, Layouts, and Controls.
+        """
+        return true
+    }
+
     private static func normalizeTag(_ tag: String) -> String {
         tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
     }
@@ -170,17 +213,20 @@ final class UpdateChecker: ObservableObject {
         availableVersion = nil
         releasePageURL = nil
         dmgURL = nil
+        releaseNotes = nil
     }
 
     private struct Release: Decodable {
         let tagName: String
         let htmlURL: String
+        let body: String?
         let assets: [Asset]
         let draft: Bool
         let prerelease: Bool
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
             case htmlURL = "html_url"
+            case body
             case assets
             case draft
             case prerelease

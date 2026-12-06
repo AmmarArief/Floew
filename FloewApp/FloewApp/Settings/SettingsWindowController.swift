@@ -20,6 +20,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         updateChecker: UpdateChecker,
         calendarPermissionRequester: @escaping () async -> Bool,
         reopenWelcome: @escaping () -> Void,
+        openUpdateModal: @escaping () -> Void,
         exportDiagnostics: @escaping () async -> Void
     ) {
         self.layoutVM = layoutVM
@@ -31,6 +32,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 navigation: navigation,
                 calendarPermissionRequester: calendarPermissionRequester,
                 reopenWelcome: reopenWelcome,
+                openUpdateModal: openUpdateModal,
                 exportDiagnostics: exportDiagnostics
             )
                 .environmentObject(layoutVM)
