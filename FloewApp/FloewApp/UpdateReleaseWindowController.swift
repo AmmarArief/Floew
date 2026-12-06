@@ -39,6 +39,7 @@ final class UpdateReleaseWindowController: NSObject, NSWindowDelegate {
             .background(UpdateModalBackdrop().ignoresSafeArea())
 
             let host = NSHostingController(rootView: root)
+            // macOS 26 Tahoe constraint-loop guard (see OnboardingWindowController).
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.title = "What's New"
@@ -61,6 +62,25 @@ final class UpdateReleaseWindowController: NSObject, NSWindowDelegate {
 
     func hide() {
         window?.orderOut(nil)
+        // Deferred: `hide()` is called from the view's own button action, so the
+        // window is released only once the action has finished.
+        Task { @MainActor [weak self] in
+            self?.releaseWindowIfHidden()
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Runs after the close completes: a closed update window must not keep
+        // its SwiftUI graph and translucent backdrop alive.
+        Task { @MainActor [weak self] in
+            self?.releaseWindowIfHidden()
+        }
+    }
+
+    private func releaseWindowIfHidden() {
+        guard let window, !window.isVisible else { return }
+        window.contentViewController = nil
+        self.window = nil
     }
 }
 
