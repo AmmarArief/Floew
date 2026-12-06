@@ -13,6 +13,12 @@ import os
 /// `captureWindows(for:)` directly.
 @MainActor
 final class WindowPositionRecorder {
+    private struct WindowCandidate {
+        let window: AXWindow
+        let displayName: String
+        let frame: CGRect
+    }
+
     private let workspaceStore: WorkspaceStore
     private let settingsStore: SettingsStore
     private let log = Logger(subsystem: "com.ammar.Floew.app", category: "window-memory")
@@ -57,13 +63,14 @@ final class WindowPositionRecorder {
     // MARK: - Capture
 
     /// Enumerates every visible window for `bundleIDs` across all connected
-    /// screens and returns normalized snapshots in front-to-back order per app.
+    /// screens. Tiny helper/dialog/popover windows and minimized/fullscreen
+    /// windows are rejected, then snapshots are sorted deterministically and
+    /// capped per app.
     func captureWindows(for bundleIDs: [String]) -> [WindowPlacementSnapshot] {
         let wanted = Set(bundleIDs)
         guard !wanted.isEmpty else { return [] }
 
         var seenWindowIDs: Set<CGWindowID> = []
-        var windowCounts: [String: Int] = [:]
         var snapshots: [WindowPlacementSnapshot] = []
 
         for screen in NSScreen.screens {
@@ -82,19 +89,26 @@ final class WindowPositionRecorder {
                       wanted.contains(bundleID),
                       seenWindowIDs.insert(window.id).inserted else { continue }
 
-                let index = windowCounts[bundleID, default: 0]
-                windowCounts[bundleID] = index + 1
+                let frame = window.frame
+                // Deactivation fires with alert sheets and save panels on
+                // screen; never let those replace the app's real windows.
+                guard WindowPlacementRules.isCapturable(
+                    windowFrame: frame,
+                    isMinimized: window.isMinimized,
+                    isFullscreen: window.isFullscreen
+                ) else { continue }
+
                 guard let snapshot = WindowPlacementSnapshot.normalized(
                     bundleID: bundleID,
-                    windowIndex: index,
+                    windowIndex: 0,
                     displayName: screen.localizedName,
-                    windowFrame: window.frame,
+                    windowFrame: frame,
                     visibleFrame: visibleFrame
                 ) else { continue }
                 snapshots.append(snapshot)
             }
         }
-        return snapshots
+        return WindowPlacementRules.canonicalized(snapshots)
     }
 
     private func captureOnDeactivation(bundleID: String) {
@@ -138,13 +152,34 @@ final class WindowPositionRecorder {
         let candidates = snapshots.filter { wanted.contains($0.bundleID) }
         guard !candidates.isEmpty else { return [] }
 
-        var windowsByBundle: [String: [AXWindow]] = [:]
+        var windowsByBundle: [String: [WindowCandidate]] = [:]
         var seenWindowIDs: Set<CGWindowID> = []
         for screen in NSScreen.screens {
             guard let windows = try? AXWindowEnumerator.listVisibleWindows(on: screen) else { continue }
             for window in windows where seenWindowIDs.insert(window.id).inserted {
                 guard let bundleID = window.bundleID, wanted.contains(bundleID) else { continue }
-                windowsByBundle[bundleID, default: []].append(window)
+                let frame = window.frame
+                guard WindowPlacementRules.isCapturable(
+                    windowFrame: frame,
+                    isMinimized: window.isMinimized,
+                    isFullscreen: window.isFullscreen
+                ) else { continue }
+                windowsByBundle[bundleID, default: []].append(WindowCandidate(
+                    window: window,
+                    displayName: screen.localizedName,
+                    frame: frame
+                ))
+            }
+        }
+        // Match the canonical capture order so `windowIndex` pairs the same
+        // way it did when the snapshot was written.
+        for bundleID in Array(windowsByBundle.keys) {
+            windowsByBundle[bundleID]?.sort { lhs, rhs in
+                if lhs.displayName != rhs.displayName { return lhs.displayName < rhs.displayName }
+                if lhs.frame.minX != rhs.frame.minX { return lhs.frame.minX < rhs.frame.minX }
+                if lhs.frame.minY != rhs.frame.minY { return lhs.frame.minY < rhs.frame.minY }
+                if lhs.frame.width != rhs.frame.width { return lhs.frame.width < rhs.frame.width }
+                return lhs.frame.height < rhs.frame.height
             }
         }
 
@@ -155,7 +190,7 @@ final class WindowPositionRecorder {
         for snapshot in candidates {
             guard let appWindows = windowsByBundle[snapshot.bundleID],
                   snapshot.windowIndex < appWindows.count else { continue }
-            let window = appWindows[snapshot.windowIndex]
+            let window = appWindows[snapshot.windowIndex].window
             let targetScreen = screen(named: snapshot.displayName)
             let visibleFrame = TilingFrame.forScreen(
                 targetScreen,

@@ -189,6 +189,96 @@ final class WindowPlacementSnapshotTests: XCTestCase {
         )
     }
 
+    // MARK: - Capture policy
+
+    func testCapturePolicyRejectsTinyHelperWindows() {
+        XCTAssertFalse(WindowPlacementRules.isCapturable(
+            windowFrame: CGRect(x: 0, y: 0, width: 119, height: 600)
+        ))
+        XCTAssertFalse(WindowPlacementRules.isCapturable(
+            windowFrame: CGRect(x: 0, y: 0, width: 600, height: 119)
+        ))
+        XCTAssertFalse(WindowPlacementRules.isCapturable(windowFrame: .zero))
+        XCTAssertTrue(WindowPlacementRules.isCapturable(
+            windowFrame: CGRect(x: 0, y: 0, width: 120, height: 120)
+        ))
+    }
+
+    func testCapturePolicyRejectsMinimizedAndFullscreenWindows() {
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+
+        XCTAssertFalse(WindowPlacementRules.isCapturable(
+            windowFrame: frame,
+            isMinimized: true
+        ))
+        XCTAssertFalse(WindowPlacementRules.isCapturable(
+            windowFrame: frame,
+            isFullscreen: true
+        ))
+        XCTAssertTrue(WindowPlacementRules.isCapturable(windowFrame: frame))
+    }
+
+    func testCanonicalizedSortsByDisplayThenPositionAndReindexes() {
+        let appB = WindowPlacementSnapshot(
+            bundleID: "app.b", displayName: "A", x: 0.5, y: 0.5, width: 0.5, height: 0.5
+        )
+        let appBSecondary = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "B", x: 0.1, y: 0.1, width: 0.5, height: 0.5
+        )
+        let appALater = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "A", x: 0.4, y: 0.1, width: 0.5, height: 0.5
+        )
+        let appAFirst = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "A", x: 0.1, y: 0.1, width: 0.5, height: 0.5
+        )
+
+        let canonical = WindowPlacementRules.canonicalized(
+            [appB, appBSecondary, appALater, appAFirst]
+        )
+
+        XCTAssertEqual(canonical.map(\.bundleID), ["app.a", "app.a", "app.a", "app.b"])
+        XCTAssertEqual(canonical.map(\.displayName), ["A", "A", "B", "A"])
+        XCTAssertEqual(canonical.map(\.x), [0.1, 0.4, 0.1, 0.5])
+        XCTAssertEqual(canonical.map(\.windowIndex), [0, 1, 2, 0])
+    }
+
+    func testCanonicalizedCapsSnapshotsPerApp() {
+        let snapshots = (0..<10).map { index in
+            WindowPlacementSnapshot(
+                bundleID: "app.a",
+                displayName: "A",
+                x: Double(index) / 10.0,
+                y: 0.1,
+                width: 0.1,
+                height: 0.1
+            )
+        }
+
+        let canonical = WindowPlacementRules.canonicalized(snapshots)
+
+        XCTAssertEqual(canonical.count, WindowPlacementRules.maximumSnapshotsPerApp)
+        XCTAssertEqual(canonical.map(\.windowIndex), Array(0..<canonical.count))
+        XCTAssertEqual(canonical.map(\.x), [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+    }
+
+    func testCanonicalizedIsDeterministicRegardlessOfInputOrder() {
+        let first = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "A", x: 0.1, y: 0.1, width: 0.4, height: 0.4
+        )
+        let second = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "A", x: 0.5, y: 0.1, width: 0.4, height: 0.4
+        )
+        let third = WindowPlacementSnapshot(
+            bundleID: "app.a", displayName: "B", x: 0.1, y: 0.1, width: 0.4, height: 0.4
+        )
+
+        let forward = WindowPlacementRules.canonicalized([first, second, third])
+        let reversed = WindowPlacementRules.canonicalized([third, second, first])
+
+        XCTAssertEqual(forward, reversed)
+        XCTAssertEqual(forward.map(\.windowIndex), [0, 1, 2])
+    }
+
     // MARK: - Workspace Codable compatibility
 
     func testLegacyWorkspaceWithoutWindowMemoryKeysDecodesWithDefaults() throws {
