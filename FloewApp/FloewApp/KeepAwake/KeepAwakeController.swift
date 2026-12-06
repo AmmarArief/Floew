@@ -1,0 +1,485 @@
+import AppKit
+import Combine
+import CoreGraphics
+import FloewCore
+import class FloewCore.Cancellable
+import Foundation
+import IOKit.ps
+import IOKit.pwr_mgt
+
+/// macOS controller that drives Floew's Keep Awake sleep assertions,
+/// hardware/app environment sensors, lock pause/resume, pointer nudges,
+/// and optional closed-lid `pmset` sleep override.
+@MainActor
+final class KeepAwakeController: KeepAwakeManaging {
+    @Published private(set) var isActive: Bool = false
+    @Published private(set) var isPausedForLock: Bool = false
+    @Published private(set) var isClosedLidActive: Bool = false
+    @Published private(set) var activeDuration: KeepAwakeDuration? = nil
+    @Published private(set) var activationReason: KeepAwakeActivationReason? = nil
+    @Published private(set) var remainingSeconds: TimeInterval? = nil
+    @Published private(set) var totalSeconds: TimeInterval? = nil
+    @Published private(set) var environment: KeepAwakeEnvironment = .unknown
+    @Published private(set) var lastError: String? = nil
+
+    private let settingsStore: SettingsStore
+    private var state = KeepAwakeSessionState()
+
+    private var assertionID: IOPMAssertionID = 0
+    private var hasAssertion: Bool = false
+    private var activeAssertionType: String? = nil
+
+    private var isMonitoring: Bool = false
+    private var isUpdatingClosedLid: Bool = false
+
+    private var settingsToken: Cancellable?
+    private var defaultCenterObservers: [NSObjectProtocol] = []
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
+
+    private var countdownTimer: Timer?
+    private var lastTickDate: Date?
+    private var powerPollTimer: Timer?
+    private var pointerNudgeTimer: Timer?
+    private var activePointerInterval: Int?
+
+    init(settingsStore: SettingsStore) {
+        self.settingsStore = settingsStore
+        self.settingsToken = settingsStore.onChange { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleSettingsChanged()
+            }
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    func startMonitoring() {
+        guard !isMonitoring else { return }
+        isMonitoring = true
+
+        environment = captureEnvironment(isScreenLocked: false)
+        registerObservers()
+        startPowerPolling()
+
+        let config = settingsStore.keepAwake
+        if config.activateOnLaunch {
+            state.startManual(duration: config.defaultDuration)
+        }
+        state.reconcileEnvironment(config: config, environment: environment)
+        syncAll()
+    }
+
+    func cleanupOnTerminate() {
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        lastTickDate = nil
+
+        powerPollTimer?.invalidate()
+        powerPollTimer = nil
+
+        pointerNudgeTimer?.invalidate()
+        pointerNudgeTimer = nil
+        activePointerInterval = nil
+
+        for token in defaultCenterObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        defaultCenterObservers.removeAll()
+
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        for token in workspaceObservers {
+            workspaceCenter.removeObserver(token)
+        }
+        workspaceObservers.removeAll()
+
+        let distributedCenter = DistributedNotificationCenter.default()
+        for token in distributedObservers {
+            distributedCenter.removeObserver(token)
+        }
+        distributedObservers.removeAll()
+
+        settingsToken?.cancel()
+        settingsToken = nil
+        isMonitoring = false
+
+        releaseSleepAssertion()
+
+        if isClosedLidActive {
+            _ = Self.runAdminPmset(disableSleep: false)
+            isClosedLidActive = false
+        }
+    }
+
+    // MARK: - KeepAwakeManaging
+
+    func start(duration: KeepAwakeDuration) {
+        lastError = nil
+        state.startManual(duration: duration)
+        if environment.isScreenLocked {
+            state.setScreenLocked(true, pauseWhenLocked: settingsStore.keepAwake.pauseWhenLocked)
+        }
+        syncAll()
+    }
+
+    func toggleDefault() {
+        if state.isActive {
+            stop()
+        } else {
+            start(duration: settingsStore.keepAwake.defaultDuration)
+        }
+    }
+
+    func extend(byMinutes minutes: Int) {
+        state.extend(byMinutes: minutes)
+        syncAll()
+    }
+
+    func stop() {
+        state.stop()
+        syncAll()
+    }
+
+    func setClosedLidEnabled(_ enabled: Bool) {
+        guard enabled != isClosedLidActive, !isUpdatingClosedLid else { return }
+        isUpdatingClosedLid = true
+        lastError = nil
+
+        Task { [weak self] in
+            let outcome = await Task.detached(priority: .userInitiated) {
+                KeepAwakeController.runAdminPmset(disableSleep: enabled)
+            }.value
+
+            guard let self else { return }
+            self.isUpdatingClosedLid = false
+            switch outcome {
+            case .success:
+                self.isClosedLidActive = enabled
+            case .cancelled:
+                // User cancelled the authorization prompt; keep prior state quietly.
+                break
+            case .failure(let message):
+                self.lastError = message
+            }
+        }
+    }
+
+    func clearError() {
+        lastError = nil
+    }
+
+    // MARK: - State, Assertion & Timer Sync
+
+    private func handleSettingsChanged() {
+        let config = settingsStore.keepAwake
+        state.setScreenLocked(environment.isScreenLocked, pauseWhenLocked: config.pauseWhenLocked)
+        state.reconcileEnvironment(config: config, environment: environment)
+        syncAll()
+    }
+
+    private func handleEnvironmentChanged() {
+        let config = settingsStore.keepAwake
+        state.reconcileEnvironment(config: config, environment: environment)
+        syncAll()
+    }
+
+    private func handleScreenLockChanged(locked: Bool) {
+        environment.isScreenLocked = locked
+        state.setScreenLocked(locked, pauseWhenLocked: settingsStore.keepAwake.pauseWhenLocked)
+        syncAll()
+    }
+
+    private func syncAll() {
+        isActive = state.isActive
+        isPausedForLock = state.isPausedForLock
+        activeDuration = state.activeDuration
+        activationReason = state.activationReason
+        remainingSeconds = state.remainingSeconds
+        totalSeconds = state.totalSeconds
+
+        syncSleepAssertion()
+        syncCountdownTimer()
+        syncPointerNudgeTimer()
+    }
+
+    private func syncSleepAssertion() {
+        let shouldHoldAssertion = state.isActive && !state.isPausedForLock
+        guard shouldHoldAssertion else {
+            releaseSleepAssertion()
+            return
+        }
+
+        let desiredType = settingsStore.keepAwake.allowDisplaySleep
+            ? (kIOPMAssertionTypePreventUserIdleSystemSleep as String)
+            : (kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
+
+        if hasAssertion && activeAssertionType == desiredType {
+            return
+        }
+
+        releaseSleepAssertion()
+
+        var newAssertionID: IOPMAssertionID = 0
+        let status = IOPMAssertionCreateWithName(
+            desiredType as CFString,
+            IOPMAssertionLevel(kIOPMAssertionLevelOn),
+            "Floew Keep Awake" as CFString,
+            &newAssertionID
+        )
+
+        if status == kIOReturnSuccess {
+            assertionID = newAssertionID
+            hasAssertion = true
+            activeAssertionType = desiredType
+        } else {
+            lastError = "Unable to activate macOS sleep assertion (IOReturn \(status))."
+        }
+    }
+
+    private func releaseSleepAssertion() {
+        guard hasAssertion else { return }
+        IOPMAssertionRelease(assertionID)
+        assertionID = 0
+        hasAssertion = false
+        activeAssertionType = nil
+    }
+
+    private func syncCountdownTimer() {
+        let needsTicker = state.isActive && !state.isPausedForLock && state.remainingSeconds != nil
+        if !needsTicker {
+            countdownTimer?.invalidate()
+            countdownTimer = nil
+            lastTickDate = nil
+            return
+        }
+
+        guard countdownTimer == nil else { return }
+        lastTickDate = Date()
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleCountdownTick()
+            }
+        }
+    }
+
+    private func handleCountdownTick() {
+        let now = Date()
+        let elapsed = lastTickDate.map { max(0, now.timeIntervalSince($0)) } ?? 1.0
+        lastTickDate = now
+        state.tick(elapsed: elapsed)
+        syncAll()
+    }
+
+    private func syncPointerNudgeTimer() {
+        let config = settingsStore.keepAwake
+        let shouldNudge = state.isActive && !state.isPausedForLock && config.movePointerSlightly
+        let interval = max(30, config.pointerMoveIntervalSeconds)
+
+        if !shouldNudge {
+            pointerNudgeTimer?.invalidate()
+            pointerNudgeTimer = nil
+            activePointerInterval = nil
+            return
+        }
+
+        if pointerNudgeTimer != nil && activePointerInterval == interval {
+            return
+        }
+
+        pointerNudgeTimer?.invalidate()
+        activePointerInterval = interval
+        pointerNudgeTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.performSubtlePointerNudge()
+            }
+        }
+    }
+
+    private func performSubtlePointerNudge() {
+        guard state.isActive && !state.isPausedForLock && settingsStore.keepAwake.movePointerSlightly else {
+            return
+        }
+        guard let location = CGEvent(source: nil)?.location else { return }
+        let nudged = CGPoint(x: location.x + 1, y: location.y)
+        if let moveOut = CGEvent(
+            mouseEventSource: nil,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: nudged,
+            mouseButton: .left
+        ) {
+            moveOut.post(tap: .cghidEventTap)
+        }
+        if let moveBack = CGEvent(
+            mouseEventSource: nil,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: location,
+            mouseButton: .left
+        ) {
+            moveBack.post(tap: .cghidEventTap)
+        }
+    }
+
+    // MARK: - Observers & Hardware Sensors
+
+    private func registerObservers() {
+        let screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.environment.hasExternalDisplay = Self.detectExternalDisplay()
+                self.handleEnvironmentChanged()
+            }
+        }
+        defaultCenterObservers.append(screenObserver)
+
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let appNotifications: [Notification.Name] = [
+            NSWorkspace.didLaunchApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification,
+        ]
+        for name in appNotifications {
+            let token = workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.environment.runningAppBundleIDs = Self.readRunningAppBundleIDs()
+                    self.handleEnvironmentChanged()
+                }
+            }
+            workspaceObservers.append(token)
+        }
+
+        let distributedCenter = DistributedNotificationCenter.default()
+        let lockToken = distributedCenter.addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenLockChanged(locked: true)
+            }
+        }
+        let unlockToken = distributedCenter.addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenLockChanged(locked: false)
+            }
+        }
+        distributedObservers.append(contentsOf: [lockToken, unlockToken])
+    }
+
+    private func startPowerPolling() {
+        powerPollTimer?.invalidate()
+        powerPollTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPowerState()
+            }
+        }
+    }
+
+    private func refreshPowerState() {
+        let power = Self.readPowerState()
+        let changed = environment.isOnACPower != power.isOnACPower
+            || environment.batteryPercent != power.batteryPercent
+        environment.isOnACPower = power.isOnACPower
+        environment.batteryPercent = power.batteryPercent
+        if changed {
+            handleEnvironmentChanged()
+        }
+    }
+
+    private func captureEnvironment(isScreenLocked: Bool) -> KeepAwakeEnvironment {
+        let power = Self.readPowerState()
+        return KeepAwakeEnvironment(
+            hasExternalDisplay: Self.detectExternalDisplay(),
+            isOnACPower: power.isOnACPower,
+            batteryPercent: power.batteryPercent,
+            runningAppBundleIDs: Self.readRunningAppBundleIDs(),
+            isScreenLocked: isScreenLocked
+        )
+    }
+
+    private static func detectExternalDisplay() -> Bool {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        return NSScreen.screens.contains { screen in
+            guard let number = screen.deviceDescription[key] as? NSNumber else { return false }
+            let displayID = CGDirectDisplayID(number.uint32Value)
+            return CGDisplayIsBuiltin(displayID) == 0
+        }
+    }
+
+    private static func readRunningAppBundleIDs() -> Set<String> {
+        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
+
+    nonisolated private static func readPowerState() -> (isOnACPower: Bool, batteryPercent: Int?) {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef],
+              !list.isEmpty else {
+            return (isOnACPower: true, batteryPercent: nil)
+        }
+
+        let providingAC = (IOPSGetProvidingPowerSourceType(info)?.takeRetainedValue() as String?) == (kIOPMACPowerKey as String)
+        var isOnAC = providingAC
+        var batteryPercent: Int? = nil
+        var foundBattery = false
+
+        for source in list {
+            guard let desc = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any] else {
+                continue
+            }
+            let type = desc[kIOPSTypeKey as String] as? String
+            guard type == (kIOPSInternalBatteryType as String) else { continue }
+            foundBattery = true
+
+            if let powerState = desc[kIOPSPowerSourceStateKey as String] as? String,
+               powerState == (kIOPMACPowerKey as String) {
+                isOnAC = true
+            }
+
+            if let current = desc[kIOPSCurrentCapacityKey as String] as? Int,
+               let maximum = desc[kIOPSMaxCapacityKey as String] as? Int,
+               maximum > 0 {
+                let pct = Int((Double(current) / Double(maximum) * 100.0).rounded())
+                batteryPercent = min(100, max(0, pct))
+            }
+        }
+
+        if !foundBattery {
+            return (isOnACPower: true, batteryPercent: nil)
+        }
+        return (isOnACPower: isOnAC, batteryPercent: batteryPercent)
+    }
+
+    // MARK: - Closed-Lid pmset Integration
+
+    private enum AdminScriptResult: Sendable {
+        case success
+        case cancelled
+        case failure(String)
+    }
+
+    nonisolated private static func runAdminPmset(disableSleep: Bool) -> AdminScriptResult {
+        let flag = disableSleep ? "1" : "0"
+        let source = "do shell script \"/usr/bin/pmset -a disablesleep \(flag)\" with administrator privileges"
+        guard let script = NSAppleScript(source: source) else {
+            return .failure("Failed to prepare closed-lid authorization script.")
+        }
+        var errorDict: NSDictionary?
+        _ = script.executeAndReturnError(&errorDict)
+        if let errorDict {
+            if let code = errorDict[NSAppleScript.errorNumber] as? Int, code == -128 {
+                return .cancelled
+            }
+            let message = (errorDict[NSAppleScript.errorMessage] as? String)
+                ?? "Failed to update closed-lid sleep mode."
+            return .failure(message)
+        }
+        return .success
+    }
+}
