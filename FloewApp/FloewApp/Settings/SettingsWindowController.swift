@@ -56,6 +56,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 .environmentObject(launchAtLogin)
                 .environmentObject(updateChecker)
         )
+        // AppKit owns this resizable window's frame (`setContentSize` / `minSize`).
+        // Disabling SwiftUI->NSWindow intrinsic sizing constraints prevents a
+        // macOS 26 Tahoe `_postWindowNeedsUpdateConstraints` display-cycle crash
+        // when live text lengths change (e.g. switching English <-> Indonesian).
+        host.sizingOptions = []
         // The hosting controller MUST be the window's root `contentViewController`.
         // `NSHostingController` only bridges its SwiftUI `.toolbar` content into
         // `view.window.toolbar` when it owns the window's content; as a *child*

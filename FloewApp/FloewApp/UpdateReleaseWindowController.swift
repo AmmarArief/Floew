@@ -39,6 +39,7 @@ final class UpdateReleaseWindowController: NSObject, NSWindowDelegate {
             .background(UpdateModalBackdrop().ignoresSafeArea())
 
             let host = NSHostingController(rootView: root)
+            host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.title = "What's New"
             w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]

@@ -41,6 +41,7 @@ final class FirstLaunchWindowController: NSObject, NSWindowDelegate {
             .background(WelcomeBackdrop().ignoresSafeArea())
 
             let host = NSHostingController(rootView: view)
+            host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.title = String(localized: "welcome.title")
             w.styleMask = [.titled, .closable, .fullSizeContentView]

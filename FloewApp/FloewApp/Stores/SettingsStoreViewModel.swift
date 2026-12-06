@@ -49,6 +49,7 @@ final class SettingsStoreViewModel: ObservableObject {
 
     func setLanguage(_ value: AppLanguage) {
         guard value != store.language else { return }
+        self.language = value
         try? store.setLanguage(value)
     }
 

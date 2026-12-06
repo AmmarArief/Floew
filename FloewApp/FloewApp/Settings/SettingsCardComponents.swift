@@ -290,9 +290,7 @@ struct LanguageSegmentedControl: View {
             ForEach(AppLanguage.allCases) { option in
                 let isSelected = selection == option
                 Button {
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        onSelect(option)
-                    }
+                    onSelect(option)
                 } label: {
                     Text(label(for: option))
                         .font(.system(
