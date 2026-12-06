@@ -185,13 +185,13 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let targetSize = NSSize(width: 18, height: 18)
 
         if let version = availableVersion, !isInstalling {
-            let source = statusBaseImage(freeMode: freeMode, style: .floew)
+            let source = statusBaseImage(style: .floew)
             if let source {
                 button.image = tintedStatusImage(source, size: targetSize, color: Self.updateBlue)
             }
             button.toolTip = "Floew — Update v\(version) available"
         } else if keepAwakeRunning {
-            let source = statusBaseImage(freeMode: false, style: keepAwakeConfig.activeIconStyle)
+            let source = statusBaseImage(style: keepAwakeConfig.activeIconStyle)
             let rgb = keepAwakeConfig.activeIconColor.rgb
             let tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
             if let source {
@@ -202,19 +202,20 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             } else {
                 button.toolTip = "Floew — Keep Awake"
             }
-        } else if let source = statusBaseImage(freeMode: freeMode, style: .floew) {
+        } else if let source = statusBaseImage(style: .floew) {
             let copy = source.copy() as? NSImage ?? source
             copy.size = targetSize
             copy.isTemplate = true
             button.image = copy
-            button.toolTip = isInstalling ? "Floew — Updating…" : "Floew"
+            if isInstalling {
+                button.toolTip = "Floew — Updating…"
+            } else {
+                button.toolTip = freeMode ? "Floew — Paused" : "Floew"
+            }
         }
     }
 
-    private func statusBaseImage(freeMode: Bool, style: KeepAwakeIconStyle) -> NSImage? {
-        if freeMode {
-            return NSImage(systemSymbolName: "pause.rectangle", accessibilityDescription: "Floew paused")
-        }
+    private func statusBaseImage(style: KeepAwakeIconStyle) -> NSImage? {
         if let symbolName = style.symbolName,
            let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Floew Keep Awake") {
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
