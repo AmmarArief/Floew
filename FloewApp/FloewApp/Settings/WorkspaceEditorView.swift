@@ -46,104 +46,208 @@ struct WorkspaceEditorView: View {
     }
 
     var body: some View {
-        Form {
-            Section(lang.t("Basics", id: "Dasar")) {
-                TextField(lang.t("Name", id: "Nama"), text: $draft.name)
-                    .onSubmit(flushPendingSave)
-                Toggle(lang.t("Pin to top of Fast Launch", id: "Sematkan di paling atas Fast Launch"), isOn: $draft.isPinned)
-                PresetIconPicker(
-                    selectedIcon: $draft.iconName,
-                    fallbackIcon: draft.resolvedIconName,
-                    language: lang
-                )
-                LayoutPickerView(
-                    selectedID: $draft.layoutID,
-                    layoutStore: layoutStore
-                )
-                HotkeyField(chord: $draft.hotkey, lang: lang)
-                if let err = saveError {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
-                        Text(err)
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.red)
-                }
-            }
-            Section(lang.t("Displays", id: "Layar")) {
-                DisplayLayoutsEditor(
-                    displayLayouts: $draft.displayLayouts,
-                    fallbackLayoutID: draft.layoutID,
-                    layoutStore: layoutStore
-                )
-            }
-            Section(lang.t("Apps", id: "Aplikasi")) {
-                AppPickerView(bundleIDs: $draft.appsToLaunch, label: "workspace.editor.apps_to_launch")
-                AppPickerView(bundleIDs: $draft.appsToQuit,   label: "workspace.editor.apps_to_quit")
-            }
-            Section(lang.t("Persistent Workspace", id: "Ruang Kerja Persisten")) {
-                AppPickerView(bundleIDs: $draft.pinnedApps, label: "workspace.editor.pinned_apps")
-                Toggle(lang.t("Assign to a Desktop", id: "Tetapkan ke Desktop"), isOn: isDesktopAssigned)
-                if draft.assignedDesktop != nil {
-                    Stepper(value: desktopNumber, in: 1...9) {
-                        Text("\(lang.t("Desktop", id: "Desktop")) \(draft.assignedDesktop ?? 1)")
-                    }
-                }
-                Text(lang.t(
-                    "Switches to this Mission Control Desktop when launching the preset.",
-                    id: "Berpindah ke Desktop Mission Control ini saat preset dijalankan."
-                ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        SettingsScrollPage {
+            // MARK: Basics
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Basics", id: "Dasar"))
 
-                Picker(lang.t("Other apps", id: "Aplikasi lain"), selection: $draft.enforcementMode) {
-                    ForEach(WorkspaceEnforcementMode.allCases, id: \.self) { mode in
-                        Text(enforcementTitle(for: mode)).tag(mode)
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            Text(lang.t("Name", id: "Nama"))
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 110, alignment: .leading)
+                            TextField(lang.t("Name", id: "Nama"), text: $draft.name)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit(flushPendingSave)
+                        }
+
+                        SettingsDivider()
+
+                        SettingsToggleRow(
+                            title: lang.t("Pin to top of Fast Launch", id: "Sematkan di paling atas Fast Launch"),
+                            isOn: $draft.isPinned
+                        )
+
+                        SettingsDivider()
+
+                        PresetIconPicker(
+                            selectedIcon: $draft.iconName,
+                            fallbackIcon: draft.resolvedIconName,
+                            language: lang
+                        )
+
+                        SettingsDivider()
+
+                        LayoutPickerView(
+                            selectedID: $draft.layoutID,
+                            layoutStore: layoutStore
+                        )
+
+                        SettingsDivider()
+
+                        HotkeyField(chord: $draft.hotkey, lang: lang)
+
+                        if let err = saveError {
+                            HStack(spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11))
+                                Text(err)
+                                    .font(.caption)
+                            }
+                            .foregroundStyle(.red)
+                        }
                     }
                 }
-                Text(enforcementDescription(for: draft.enforcementMode))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            Section(lang.t("Focus", id: "Mode Fokus")) {
-                TextField(
-                    lang.t("Shortcut on activate", id: "Shortcut saat aktif"),
-                    text: .init(
-                        get: { draft.focusMode?.shortcutNameOn ?? "" },
-                        set: { newValue in
-                            var f = draft.focusMode ?? FocusModeReference()
-                            f.shortcutNameOn = newValue.isEmpty ? nil : newValue
-                            draft.focusMode = (f.shortcutNameOn == nil && f.shortcutNameOff == nil) ? nil : f
-                        }
+
+            // MARK: Displays
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Displays", id: "Layar"))
+
+                SettingsCard {
+                    DisplayLayoutsEditor(
+                        displayLayouts: $draft.displayLayouts,
+                        fallbackLayoutID: draft.layoutID,
+                        layoutStore: layoutStore
                     )
-                )
-                .onSubmit(flushPendingSave)
-                TextField(
-                    lang.t("Shortcut on leave", id: "Shortcut saat keluar"),
-                    text: .init(
-                        get: { draft.focusMode?.shortcutNameOff ?? "" },
-                        set: { newValue in
-                            var f = draft.focusMode ?? FocusModeReference()
-                            f.shortcutNameOff = newValue.isEmpty ? nil : newValue
-                            draft.focusMode = (f.shortcutNameOn == nil && f.shortcutNameOff == nil) ? nil : f
-                        }
-                    )
-                )
-                .onSubmit(flushPendingSave)
-                Text(lang.t(
-                    "Optional Apple Shortcuts names to toggle Focus Mode.",
-                    id: "Nama Apple Shortcuts opsional untuk menyalakan atau mematikan Mode Fokus."
-                )).font(.caption).foregroundStyle(.secondary)
+                }
             }
-            Section(lang.t("Triggers", id: "Pemicu Otomatis")) {
-                WorkspaceTriggerEditor(
-                    triggers: $draft.triggers,
-                    calendarPermissionRequester: calendarPermissionRequester
-                )
+
+            // MARK: Apps
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Apps", id: "Aplikasi"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        AppPickerView(bundleIDs: $draft.appsToLaunch, label: "workspace.editor.apps_to_launch")
+                        SettingsDivider()
+                        AppPickerView(bundleIDs: $draft.appsToQuit, label: "workspace.editor.apps_to_quit")
+                    }
+                }
+            }
+
+            // MARK: Persistent Workspace
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Persistent Workspace", id: "Ruang Kerja Persisten"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        AppPickerView(bundleIDs: $draft.pinnedApps, label: "workspace.editor.pinned_apps")
+
+                        SettingsDivider()
+
+                        SettingsToggleRow(
+                            title: lang.t("Assign to a Desktop", id: "Tetapkan ke Desktop"),
+                            subtitle: lang.t(
+                                "Switches to this Mission Control Desktop when launching the preset.",
+                                id: "Berpindah ke Desktop Mission Control ini saat preset dijalankan."
+                            ),
+                            isOn: isDesktopAssigned
+                        )
+
+                        if draft.assignedDesktop != nil {
+                            HStack(spacing: 12) {
+                                Text("\(lang.t("Desktop", id: "Desktop")) \(draft.assignedDesktop ?? 1)")
+                                    .font(.system(size: 13, weight: .medium))
+                                Spacer()
+                                Stepper("", value: desktopNumber, in: 1...9)
+                                    .labelsHidden()
+                            }
+                        }
+
+                        SettingsDivider()
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 12) {
+                                Text(lang.t("Other apps", id: "Aplikasi lain"))
+                                    .font(.system(size: 13, weight: .medium))
+                                Spacer()
+                                Picker("", selection: $draft.enforcementMode) {
+                                    ForEach(WorkspaceEnforcementMode.allCases, id: \.self) { mode in
+                                        Text(enforcementTitle(for: mode)).tag(mode)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 260)
+                            }
+                            Text(enforcementDescription(for: draft.enforcementMode))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
+            // MARK: Focus
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Focus", id: "Mode Fokus"))
+
+                SettingsCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Text(lang.t("Shortcut on activate", id: "Shortcut saat aktif"))
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 150, alignment: .leading)
+                            TextField(
+                                lang.t("Shortcut on activate", id: "Shortcut saat aktif"),
+                                text: .init(
+                                    get: { draft.focusMode?.shortcutNameOn ?? "" },
+                                    set: { newValue in
+                                        var f = draft.focusMode ?? FocusModeReference()
+                                        f.shortcutNameOn = newValue.isEmpty ? nil : newValue
+                                        draft.focusMode = (f.shortcutNameOn == nil && f.shortcutNameOff == nil) ? nil : f
+                                    }
+                                )
+                            )
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit(flushPendingSave)
+                        }
+
+                        SettingsDivider()
+
+                        HStack(spacing: 12) {
+                            Text(lang.t("Shortcut on leave", id: "Shortcut saat keluar"))
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 150, alignment: .leading)
+                            TextField(
+                                lang.t("Shortcut on leave", id: "Shortcut saat keluar"),
+                                text: .init(
+                                    get: { draft.focusMode?.shortcutNameOff ?? "" },
+                                    set: { newValue in
+                                        var f = draft.focusMode ?? FocusModeReference()
+                                        f.shortcutNameOff = newValue.isEmpty ? nil : newValue
+                                        draft.focusMode = (f.shortcutNameOn == nil && f.shortcutNameOff == nil) ? nil : f
+                                    }
+                                )
+                            )
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit(flushPendingSave)
+                        }
+
+                        Text(lang.t(
+                            "Optional Apple Shortcuts names to toggle Focus Mode.",
+                            id: "Nama Apple Shortcuts opsional untuk menyalakan atau mematikan Mode Fokus."
+                        ))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            // MARK: Triggers
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionHeading(lang.t("Triggers", id: "Pemicu Otomatis"))
+
+                SettingsCard {
+                    WorkspaceTriggerEditor(
+                        triggers: $draft.triggers,
+                        calendarPermissionRequester: calendarPermissionRequester
+                    )
+                }
             }
         }
-        .formStyle(.grouped)
         .onChange(of: draft) { _, newValue in
             handleDraftChange(newValue)
         }

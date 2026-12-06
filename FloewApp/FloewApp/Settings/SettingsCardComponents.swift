@@ -20,7 +20,6 @@ struct SettingsScrollPage<Content: View>: View {
             }
             .padding(.horizontal, 26)
             .padding(.vertical, 22)
-            .frame(maxWidth: 700, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

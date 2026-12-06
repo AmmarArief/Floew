@@ -148,7 +148,7 @@ struct SettingsRoot: View {
                 .padding(.top, 6)
                 .padding(.bottom, 12)
             }
-            .navigationSplitViewColumnWidth(min: 204, ideal: 222, max: 254)
+            .navigationSplitViewColumnWidth(min: 222, ideal: 236, max: 272)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
