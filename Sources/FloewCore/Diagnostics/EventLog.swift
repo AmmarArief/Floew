@@ -58,6 +58,17 @@ public final class EventLog: @unchecked Sendable {
         return size
     }
 
+    /// Drops every buffered entry. Used when diagnostic logging is turned off
+    /// so the in-memory tail cannot outlive the on-disk artifacts it was
+    /// supposed to be cleared with.
+    public func removeAll() {
+        lock.lock()
+        slots = Array(repeating: nil, count: capacity)
+        head = 0
+        size = 0
+        lock.unlock()
+    }
+
     public var maxCapacity: Int { capacity }
 
     /// Register a callback fired after each successful append. Call
