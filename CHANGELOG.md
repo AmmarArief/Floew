@@ -2,6 +2,26 @@
 
 All notable changes to Floew are documented here.
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- **Sound Studio (Per-App Mixer & Device Routing)**: Native macOS 14.2+ CoreAudio Process Tap mixer (`AudioHardwareCreateProcessTap`) with per-app volume (`0%`–`200%` through a soft-knee tanh boost limiter), 1-tap Mute & Solo, `↺` 100% reset, live 16 Hz VU level meters, per-app output device routing with disconnect fallback, and interactive capsule dropdown pickers (`NSMenu`) for Master Output, System Sounds, and Microphone (macOS 14.0+). Filters regular user apps by default with a one-click **Show system (+N)** pill and toggle for background helpers/daemons.
+- **Ports & Cloudflare Tunnels**: Inspect local listening TCP ports (`lsof`), search/filter ports, switch between Flat and grouped Tree View (`⌘T`), open localhost URLs in browser, spin up ephemeral Cloudflare Quick Tunnels (`*.trycloudflare.com`), or start/stop/copy Named Cloudflare Tunnels (`⌘K` Kill / Kill All with protected system-process safeguards).
+- **Settings → Menu Bar Tab Customizer**: Live popover mini-preview, drag-to-reorder (`↑`/`↓`), and per-tab On/Off switches for `Fast Launch`, `Layouts`, `Keep Awake`, `Sound`, `Ports`, and `Controls` (defaulting to the top enabled tab while keeping Floew's signature sailboat mark locked in the menu bar), persisted across backups.
+- **Expandable Launch Apps Drawer**: Replaced hidden row clipping in Fast Launch's running apps list with a clear **Show N more / Show less** pill.
+
+### Changed
+- **Menu Bar Carousel & Hover Polish**: Switched the popover tab strip to a compact icon-only sliding pill with floating hover badges, GPU-composited horizontal page transitions, and smooth per-tab height resizing (`NSAnimationContext`).
+
+### Performance & Size
+- **Smaller Universal Bundle (`11 MB → 10 MB` app, `5.9 MB → 4.8 MB` DMG)**: Excluded the redundant Icon Composer asset duplication from `Assets.car` (`2.1 MB → 1.1 MB`) while preserving full Retina AppIcon resolution ladders and Universal `arm64 + x86_64` binaries.
+- **Lower Idle CPU, GPU, and RAM**: Suspended Keep Awake's 60 s battery poll timer when inactive (relying on `IOPSNotificationCreateRunLoopSource`), coalesced automatic `lsof`/`cloudflared` refreshes, removed continuous off-screen `repeatForever` ring animations, and moved app/icon lookups to size- and count-bounded `NSCache` instances.
+
+### Fixed
+- Allocated unique Carbon signatures per `HotkeyManager` instance so `Coordinator` layout chords and `AppDelegate` quick shortcuts no longer swallow each other.
+- Made `SettingsStore` writes transactional so failed disk saves never mutate in-memory state silently.
+- Cleared `EventLog` ring buffer entries when disabling diagnostics, hardened `KeepAwakeController.deinit` timer/observer cleanup, fixed CoreAudio `CFString` retention leaks, and added `os_unfair_lock_trylock` handling on the real-time audio render callback.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added
