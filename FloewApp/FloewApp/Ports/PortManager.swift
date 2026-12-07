@@ -41,6 +41,14 @@ final class PortManager: ObservableObject, PortManaging {
     private var namedProcesses: [String: Process] = [:]
     private var intentionallyStoppedNamedPIDs: Set<Int32> = []
 
+    /// Suppresses duplicate `lsof` / `cloudflared` spawns when reopen or tab-switch
+    /// paths request a refresh twice in quick succession. Kept short so an explicit
+    /// Refresh tap is never swallowed.
+    private var lastLocalScan: Date?
+    private var lastCloudflareSurvey: Date?
+    private static let localScanCoalescingWindow: TimeInterval = 2
+    private static let cloudflareRefreshCoalescingWindow: TimeInterval = 2
+
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
         self.lastProtectedNames = settingsStore.ports.protectedProcessNames
@@ -96,7 +104,27 @@ final class PortManager: ObservableObject, PortManaging {
     // MARK: - Local ports
 
     func refreshLocalPorts() async {
+        await refreshLocalPorts(force: false)
+    }
+
+    func forceRefreshLocalPorts() async {
+        await refreshLocalPorts(force: true)
+    }
+
+    /// `force` is used after a kill so the list always reflects the new process
+    /// table, even when the user just refreshed a moment ago.
+    private func refreshLocalPorts(force: Bool) async {
         guard !isScanningPorts else { return }
+        // The Ports tab re-runs its refresh on every popover open and tab switch.
+        // A scan started moments ago still reflects the same `lsof` snapshot, so
+        // serving it avoids launching the process again on a hot reopen path.
+        if
+            !force,
+            let lastLocalScan,
+            Date().timeIntervalSince(lastLocalScan) < Self.localScanCoalescingWindow
+        {
+            return
+        }
         isScanningPorts = true
         defer { isScanningPorts = false }
 
@@ -122,6 +150,7 @@ final class PortManager: ObservableObject, PortManaging {
             )
             return
         }
+        lastLocalScan = Date()
 
         let parsed = PortParser.parse(
             lsofOutput: outcome.stdout,
@@ -170,7 +199,7 @@ final class PortManager: ObservableObject, PortManaging {
             _ = kill(pid, SIGKILL)
         }
 
-        await refreshLocalPorts()
+        await refreshLocalPorts(force: true)
     }
 
     func killAllUnprotected() async {
@@ -207,13 +236,33 @@ final class PortManager: ObservableObject, PortManaging {
             _ = kill(pid, SIGKILL)
         }
 
-        await refreshLocalPorts()
+        await refreshLocalPorts(force: true)
     }
 
     // MARK: - Cloudflare tunnels
 
     func refreshCloudflare() async {
+        await refreshCloudflare(force: false)
+    }
+
+    func forceRefreshCloudflare() async {
+        await refreshCloudflare(force: true)
+    }
+
+    /// `force` bypasses coalescing for an explicit user "Refresh" tap.
+    private func refreshCloudflare(force: Bool) async {
         guard !isRefreshingCloudflare else { return }
+        // SwiftUI re-runs the Ports card's `.task` on every popover open and every
+        // tab switch. Coalesce those near-simultaneous requests into one survey so
+        // repeatedly opening the panel never spawns a `cloudflared` subprocess
+        // storm; an explicit tap more than a few seconds later still re-surveys.
+        if
+            !force,
+            let lastCloudflareSurvey,
+            Date().timeIntervalSince(lastCloudflareSurvey) < Self.cloudflareRefreshCoalescingWindow
+        {
+            return
+        }
         isRefreshingCloudflare = true
         defer { isRefreshingCloudflare = false }
 
@@ -222,6 +271,7 @@ final class PortManager: ObservableObject, PortManaging {
         let survey = await Task.detached(priority: .userInitiated) {
             PortsRuntime.surveyCloudflared(customPath: config.customCloudflaredPath, includeTunnels: true)
         }.value
+        lastCloudflareSurvey = Date()
 
         cloudflaredStatus = CloudflaredStatus(
             binaryPath: survey.binaryPath,

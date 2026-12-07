@@ -96,7 +96,7 @@ struct PortsSettingsTab<Controller: PortManaging>: View {
                     systemImage: "arrow.clockwise",
                     isDisabled: controller.isRefreshingCloudflare
                 ) {
-                    Task { await controller.refreshCloudflare() }
+                    Task { await controller.forceRefreshCloudflare() }
                 }
             }
 
@@ -468,7 +468,7 @@ struct PortsSettingsTab<Controller: PortManaging>: View {
                 ) {
                     pathDraft = ""
                     update { $0.customCloudflaredPath = nil }
-                    Task { await controller.refreshCloudflare() }
+                    Task { await controller.forceRefreshCloudflare() }
                 }
             }
             .onChange(of: pathFieldFocused) { _, isFocused in
@@ -505,7 +505,7 @@ struct PortsSettingsTab<Controller: PortManaging>: View {
         let normalized: String? = trimmed.isEmpty ? nil : trimmed
         guard normalized != config.customCloudflaredPath else { return }
         update { $0.customCloudflaredPath = normalized }
-        Task { await controller.refreshCloudflare() }
+        Task { await controller.forceRefreshCloudflare() }
     }
 }
 

@@ -24,11 +24,15 @@ protocol PortManaging: ObservableObject {
 
     // MARK: - Actions
     func refreshLocalPorts() async
+    /// Explicit user-initiated refresh: skips the engine's automatic-refresh
+    /// coalescing so a Refresh control always issues a real scan/survey.
+    func forceRefreshLocalPorts() async
     func killPort(_ port: ListeningPort) async
     func killProcess(pid: Int32) async
     func killAllUnprotected() async
 
     func refreshCloudflare() async
+    func forceRefreshCloudflare() async
     func startQuickTunnel(port: Int, scheme: TunnelOriginScheme) async
     func stopQuickTunnel(id: UUID)
     func startNamedTunnel(name: String) async
