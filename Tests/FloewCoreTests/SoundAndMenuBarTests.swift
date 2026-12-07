@@ -1,0 +1,325 @@
+import XCTest
+@testable import FloewCore
+
+// MARK: - Sound DSP
+
+final class SoundDSPTests: XCTestCase {
+    func testSoftLimiterPassesSignalsBelowKneeUntouched() {
+        let cases: [(sample: Float, gain: Float)] = [
+            (0.5, 1.0),
+            (0.2, 2.0),
+            (-0.5, 1.0),
+            (-0.3, 2.0),
+            (0.0, 2.0),
+        ]
+        for item in cases {
+            XCTAssertEqual(
+                SoundDSP.softLimitedSample(item.sample, gain: item.gain),
+                item.sample * item.gain,
+                accuracy: 0.000_001,
+                "signals at or below the knee must pass through linearly"
+            )
+        }
+    }
+
+    func testSoftLimiterZeroGainSilencesEverything() {
+        for sample: Float in [0, 0.25, -0.75, 1, -1] {
+            XCTAssertEqual(SoundDSP.softLimitedSample(sample, gain: 0), 0)
+        }
+    }
+
+    func testSoftLimiterKeepsTwoHundredPercentBoostBelowFullScale() {
+        for sample: Float in [0.45, -0.45, 0.6, -0.6, 0.9, -0.9, 1, -1] {
+            let output = SoundDSP.softLimitedSample(sample, gain: 2)
+            XCTAssertLessThan(abs(output), 1.0, "boosted sample \(sample) must not clip")
+            XCTAssertLessThan(abs(output), SoundDSP.softCeiling)
+            XCTAssertGreaterThan(abs(output), SoundDSP.softKnee, "boosted sample \(sample) must stay loud")
+        }
+    }
+
+    func testSoftLimiterPreservesSign() {
+        XCTAssertGreaterThan(SoundDSP.softLimitedSample(0.95, gain: 2), 0)
+        XCTAssertLessThan(SoundDSP.softLimitedSample(-0.95, gain: 2), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(0, gain: 2), 0)
+    }
+
+    func testSoftLimiterHandlesNonFiniteInputsDefensively() {
+        XCTAssertEqual(SoundDSP.softLimitedSample(.nan, gain: 1), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(1, gain: .nan), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(.infinity, gain: 1), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(-.infinity, gain: 1), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(1, gain: .infinity), 0)
+        XCTAssertEqual(SoundDSP.softLimitedSample(.greatestFiniteMagnitude, gain: 2), 0)
+    }
+
+    func testEffectiveGainClampsAndRespectsMuteAndSolo() {
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: false, isSoloedByOther: false), 0.75)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 2.0, isMuted: false, isSoloedByOther: false), 2.0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: true, isSoloedByOther: false), 0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: false, isSoloedByOther: true), 0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 3.5, isMuted: false, isSoloedByOther: false), 2.0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: -2, isMuted: false, isSoloedByOther: false), 0)
+        XCTAssertEqual(
+            SoundDSP.effectiveGain(volume: 3, isMuted: false, isSoloedByOther: false, maxMultiplier: 1.5),
+            1.5
+        )
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: .nan, isMuted: false, isSoloedByOther: false), 0)
+    }
+
+    func testPeakToMeterLevelMapsDecibelRange() {
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(0), 0)
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(0.001), 0, "below the -54 dB noise floor reads empty")
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(1.0), 1.0, accuracy: 0.000_001)
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(0.5), 0.8885, accuracy: 0.001)
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(2.0), 1.0)
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(.nan), 0)
+        XCTAssertEqual(SoundDSP.peakToMeterLevel(-1), 0)
+    }
+
+    func testPeakToMeterLevelIsMonotonic() {
+        let peaks: [Float] = [0, 0.0001, 0.002, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1]
+        let levels = peaks.map(SoundDSP.peakToMeterLevel)
+        for index in 1..<levels.count {
+            XCTAssertGreaterThanOrEqual(levels[index], levels[index - 1])
+        }
+    }
+
+    func testSortedAppsOrdersPlayingThenCustomizedThenAlphabetical() {
+        let apps = [
+            AppAudioEntry(bundleID: "com.example.charlie", pid: 4, appName: "Charlie"),
+            AppAudioEntry(bundleID: "com.example.bravo", pid: 3, appName: "Bravo", volume: 1.5),
+            AppAudioEntry(bundleID: "com.example.zulu", pid: 1, appName: "Zulu", isPlayingAudio: true),
+            AppAudioEntry(bundleID: "com.example.alpha", pid: 2, appName: "alpha", isPlayingAudio: true),
+        ]
+        let sorted = SoundDSP.sortedApps(apps)
+        XCTAssertEqual(sorted.map(\.appName), ["alpha", "Zulu", "Bravo", "Charlie"])
+    }
+
+    func testSortedAppsBreaksNameTiesDeterministicallyByBundleID() {
+        let apps = [
+            AppAudioEntry(bundleID: "com.example.zeta", pid: 1, appName: "Same"),
+            AppAudioEntry(bundleID: "com.example.alpha", pid: 2, appName: "Same"),
+        ]
+        XCTAssertEqual(SoundDSP.sortedApps(apps).map(\.bundleID), ["com.example.alpha", "com.example.zeta"])
+        XCTAssertEqual(SoundDSP.sortedApps(apps.reversed()).map(\.bundleID), ["com.example.alpha", "com.example.zeta"])
+    }
+}
+
+// MARK: - Sound configuration
+
+final class SoundConfigTests: XCTestCase {
+    func testAppAudioPreferenceClampsVolume() {
+        XCTAssertEqual(AppAudioPreference(volume: -1).volume, 0)
+        XCTAssertEqual(AppAudioPreference(volume: 9).volume, 2)
+        XCTAssertEqual(AppAudioPreference(volume: 1.4).volume, 1.4)
+        XCTAssertEqual(AppAudioPreference.default, AppAudioPreference(volume: 1, isMuted: false, outputDeviceUID: nil))
+    }
+
+    func testAppAudioPreferenceDecodeClampsAndDefaultsMissingFields() throws {
+        let decoded = try JSONDecoder().decode(AppAudioPreference.self, from: Data(#"{"volume":9}"#.utf8))
+        XCTAssertEqual(decoded.volume, 2)
+        XCTAssertFalse(decoded.isMuted)
+        XCTAssertNil(decoded.outputDeviceUID)
+
+        let empty = try JSONDecoder().decode(AppAudioPreference.self, from: Data("{}".utf8))
+        XCTAssertEqual(empty, .default)
+    }
+
+    func testSoundConfigClampsBoostRange() {
+        XCTAssertEqual(SoundConfig(maxBoostPercent: 50).maxBoostPercent, 100)
+        XCTAssertEqual(SoundConfig(maxBoostPercent: 250).maxBoostPercent, 200)
+        XCTAssertEqual(SoundConfig(maxBoostPercent: 150).maxVolumeMultiplier, 1.5)
+        XCTAssertEqual(SoundConfig.default.maxBoostPercent, 200)
+        XCTAssertTrue(SoundConfig.default.showIdleApps)
+        XCTAssertTrue(SoundConfig.default.perAppPreferences.isEmpty)
+    }
+
+    func testSoundConfigLegacyJSONDefaultsMissingFields() throws {
+        let json = Data(#"{"maxBoostPercent":150}"#.utf8)
+        let decoded = try JSONDecoder().decode(SoundConfig.self, from: json)
+        XCTAssertEqual(decoded.maxBoostPercent, 150)
+        XCTAssertTrue(decoded.showIdleApps)
+        XCTAssertTrue(decoded.perAppPreferences.isEmpty)
+    }
+
+    func testSoundConfigCodableRoundTrip() throws {
+        let config = SoundConfig(
+            maxBoostPercent: 150,
+            showIdleApps: false,
+            perAppPreferences: [
+                "com.example.Music": AppAudioPreference(volume: 0.4, isMuted: true, outputDeviceUID: "uid-speakers"),
+                "com.example.Calls": AppAudioPreference(volume: 1.8, isMuted: false, outputDeviceUID: nil),
+            ]
+        )
+        let data = try JSONEncoder().encode(config)
+        let decoded = try JSONDecoder().decode(SoundConfig.self, from: data)
+        XCTAssertEqual(decoded, config)
+    }
+
+    func testSettingsStoreLoadsLegacyFiveSchemaWithoutSoundOrMenuBar() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("floew-sound-legacy-\(UUID().uuidString)", isDirectory: true)
+        let fileURL = directory.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let legacy = """
+        {
+          "version": 5,
+          "animation": { "enabled": true, "durationMs": 250, "easing": "easeOut" },
+          "dragSwap": { "enabled": true, "distanceThresholdPt": 30 },
+          "diagnosticsEnabled": true,
+          "dockReserveAllDisplays": false
+        }
+        """
+        try Data(legacy.utf8).write(to: fileURL)
+
+        let store = try SettingsStore(fileURL: fileURL)
+        XCTAssertEqual(store.sound, .default)
+        XCTAssertEqual(store.menuBar, .default)
+        XCTAssertEqual(store.menuBar.visibleTabs, MenuBarFeatureTab.allCases)
+    }
+
+    func testSettingsStorePersistsSoundPreferences() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("floew-sound-persist-\(UUID().uuidString)", isDirectory: true)
+        let fileURL = directory.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = try SettingsStore(fileURL: fileURL)
+        let sound = SoundConfig(
+            maxBoostPercent: 180,
+            showIdleApps: false,
+            perAppPreferences: ["com.example.Music": AppAudioPreference(volume: 1.75)]
+        )
+        try store.setSound(sound)
+        let reloaded = try SettingsStore(fileURL: fileURL)
+        XCTAssertEqual(reloaded.sound, sound)
+    }
+
+    func testBackupArchiveLegacyDataWithoutSoundAndMenuBarDecodes() throws {
+        let archive = BackupArchive(
+            appVersion: "1.0.0",
+            layouts: [],
+            workspaces: [],
+            animation: .default,
+            dragSwap: .default,
+            dockReserveAllDisplays: false,
+            diagnosticsEnabled: true
+        )
+        XCTAssertNil(archive.sound)
+        XCTAssertNil(archive.menuBar)
+
+        let decoded = try BackupArchive.decode(from: try archive.encodedJSON())
+        XCTAssertNil(decoded.sound)
+        XCTAssertNil(decoded.menuBar)
+    }
+
+    func testBackupArchiveRoundTripsSoundAndMenuBar() throws {
+        let sound = SoundConfig(
+            maxBoostPercent: 150,
+            showIdleApps: true,
+            perAppPreferences: ["com.example.Safari": AppAudioPreference(volume: 0.55, isMuted: true)]
+        )
+        let menuBar = MenuBarConfig(tabOrder: [.sound, .fastLaunch], enabledTabs: [.sound], menuBarIconSymbol: "waveform")
+        let archive = BackupArchive(
+            appVersion: "1.4.0",
+            layouts: [],
+            workspaces: [],
+            animation: .default,
+            dragSwap: .default,
+            dockReserveAllDisplays: true,
+            diagnosticsEnabled: false,
+            menuBar: menuBar,
+            sound: sound
+        )
+        let decoded = try BackupArchive.decode(from: try archive.encodedJSON())
+        XCTAssertEqual(decoded.sound, sound)
+        XCTAssertEqual(decoded.menuBar, menuBar)
+    }
+}
+
+// MARK: - Menu bar configuration
+
+final class MenuBarConfigTests: XCTestCase {
+    func testDefaultsEnableEveryTabInDeclarationOrder() {
+        let config = MenuBarConfig.default
+        XCTAssertEqual(config.tabOrder, MenuBarFeatureTab.allCases)
+        XCTAssertEqual(config.enabledTabs, MenuBarFeatureTab.allCases)
+        XCTAssertEqual(config.visibleTabs, MenuBarFeatureTab.allCases)
+        XCTAssertNil(config.menuBarIconSymbol)
+    }
+
+    func testCanonicalizesDuplicatesAndAppendsMissingTabs() {
+        let config = MenuBarConfig(
+            tabOrder: [.awake, .awake, .ports],
+            enabledTabs: [.ports, .ports, .fastLaunch]
+        )
+        XCTAssertEqual(config.tabOrder, [.awake, .ports, .fastLaunch, .layouts, .sound, .controls])
+        XCTAssertEqual(config.enabledTabs, [.ports, .fastLaunch])
+        XCTAssertEqual(config.visibleTabs, [.ports, .fastLaunch])
+    }
+
+    func testRefusesToDisableLastEnabledTab() {
+        let config = MenuBarConfig(tabOrder: [.sound, .controls], enabledTabs: [.sound])
+        XCTAssertEqual(config.settingEnabled(false, for: .sound), config)
+        XCTAssertEqual(config.visibleTabs, [.sound])
+        XCTAssertTrue(config.settingEnabled(true, for: .controls).isEnabled(.controls))
+    }
+
+    func testMovingTabKeepsVisibleTabsConsistent() {
+        var config = MenuBarConfig(
+            tabOrder: MenuBarFeatureTab.allCases,
+            enabledTabs: [.fastLaunch, .sound, .controls]
+        )
+        XCTAssertEqual(config.visibleTabs, [.fastLaunch, .sound, .controls])
+
+        config = config.moving(tab: .controls, to: 0)
+        XCTAssertEqual(config.tabOrder.first, .controls)
+        XCTAssertEqual(config.visibleTabs, [.controls, .fastLaunch, .sound])
+
+        config = config.nudging(tab: .sound, by: -1)
+        XCTAssertEqual(config.visibleTabs, [.controls, .fastLaunch, .sound])
+
+        config = config.nudging(tab: .fastLaunch, by: 1)
+        XCTAssertEqual(config.visibleTabs, [.controls, .fastLaunch, .sound])
+
+        config = config.moving(tab: .sound, to: 99)
+        XCTAssertEqual(config.tabOrder.last, .sound)
+    }
+
+    func testUpgradingLegacyJSONWithoutSoundTabAutoEnablesSound() throws {
+        let legacy = """
+        {
+          "tabOrder": ["fastLaunch", "layouts", "awake", "ports", "controls"],
+          "enabledTabs": ["fastLaunch", "layouts", "awake", "ports", "controls"],
+          "menuBarIconSymbol": "bolt.fill"
+        }
+        """
+        let config = try JSONDecoder().decode(MenuBarConfig.self, from: Data(legacy.utf8))
+        XCTAssertTrue(config.isEnabled(.sound))
+        XCTAssertTrue(config.visibleTabs.contains(.sound))
+        XCTAssertEqual(config.visibleTabs.last, .sound)
+        XCTAssertEqual(config.menuBarIconSymbol, "bolt.fill")
+    }
+
+    func testLegacyJSONWithoutMenuBarFieldsFallsBackToDefault() throws {
+        let config = try JSONDecoder().decode(MenuBarConfig.self, from: Data("{}".utf8))
+        XCTAssertEqual(config, .default)
+    }
+
+    func testCodableRoundTripAndIconTrimming() throws {
+        let config = MenuBarConfig(
+            tabOrder: [.sound, .ports, .fastLaunch, .layouts, .awake, .controls],
+            enabledTabs: [.sound, .ports],
+            menuBarIconSymbol: "  waveform  "
+        )
+        XCTAssertEqual(config.menuBarIconSymbol, "waveform")
+        let decoded = try JSONDecoder().decode(MenuBarConfig.self, from: try JSONEncoder().encode(config))
+        XCTAssertEqual(decoded, config)
+
+        let blank = MenuBarConfig(menuBarIconSymbol: "   ")
+        XCTAssertNil(blank.menuBarIconSymbol)
+    }
+}
