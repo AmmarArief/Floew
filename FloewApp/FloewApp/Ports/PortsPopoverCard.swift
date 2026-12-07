@@ -100,13 +100,24 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         )
         .background(shortcutButtons)
         .task {
+            // The popover is rebuilt on every open, so `.task` fires for the Ports
+            // tab even while another tab is on screen. Only scan when this card is
+            // the visible tab, otherwise opening the popover spawns `lsof` for a
+            // panel the user never sees.
             if isVisibleTab {
                 await controller.refreshLocalPorts()
             }
         }
         .onChange(of: isVisibleTab) { _, visible in
             if visible {
-                Task { await controller.refreshLocalPorts() }
+                // Coming back to the tab: refresh, and re-survey Cloudflare if the
+                // status is still unknown from a previous failed lookup.
+                Task {
+                    await controller.refreshLocalPorts()
+                    if mode == .cloudflare, controller.cloudflaredStatus == .unknown {
+                        await controller.refreshCloudflare()
+                    }
+                }
             } else {
                 confirmKillAll(show: false)
             }
@@ -180,6 +191,17 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
             }
         }
         return ports.sorted { $0.port < $1.port }
+    }
+
+    /// Quick tunnels indexed by port, built once per render pass. Rows used to run
+    /// a linear scan over `quickTunnels` per row (and per chip in tree view), which
+    /// is O(ports × tunnels) on every redraw.
+    private var quickTunnelsByPort: [Int: CloudflareQuickTunnel] {
+        var index: [Int: CloudflareQuickTunnel] = [:]
+        for tunnel in controller.quickTunnels where tunnel.status.isLive || tunnel.status.isStarting {
+            if index[tunnel.port] == nil { index[tunnel.port] = tunnel }
+        }
+        return index
     }
 
     private var processGroups: [PortProcessGroup] {
@@ -333,18 +355,20 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 )
             }
         } else {
+            let tunnels = quickTunnelsByPort
+            let groups = isTreeView ? processGroups : []
             ScrollView(.vertical, showsIndicators: listScrolls) {
                 if isTreeView {
                     VStack(spacing: 8) {
-                        ForEach(processGroups) { group in
-                            processGroupBlock(group)
+                        ForEach(groups) { group in
+                            processGroupBlock(group, tunnels: tunnels)
                         }
                     }
                     .padding(.vertical, 2)
                 } else {
                     VStack(spacing: 3) {
                         ForEach(visiblePorts) { port in
-                            portRow(port)
+                            portRow(port, tunnels: tunnels)
                         }
                     }
                     .padding(.vertical, 2)
@@ -372,7 +396,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
 
     // MARK: - Flat Row
 
-    private func portRow(_ port: ListeningPort) -> some View {
+    private func portRow(_ port: ListeningPort, tunnels: [Int: CloudflareQuickTunnel]) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(PortsUI.emerald)
@@ -390,7 +414,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
 
-            if let tunnel = controller.quickTunnel(forPort: port.port) {
+            if let tunnel = tunnels[port.port] {
                 Image(systemName: "cloud.fill")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(accent)
@@ -407,7 +431,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
 
-            portActions(port)
+            portActions(port, tunnel: tunnels[port.port])
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 4)
@@ -418,8 +442,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         )
     }
 
-    private func portActions(_ port: ListeningPort) -> some View {
-        let tunnel = controller.quickTunnel(forPort: port.port)
+    private func portActions(_ port: ListeningPort, tunnel: CloudflareQuickTunnel?) -> some View {
         let protected = isProtected(port)
 
         return HStack(spacing: 1) {
@@ -469,7 +492,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
 
     // MARK: - Tree View
 
-    private func processGroupBlock(_ group: PortProcessGroup) -> some View {
+    private func processGroupBlock(_ group: PortProcessGroup, tunnels: [Int: CloudflareQuickTunnel]) -> some View {
         let protected = group.isSystemOrProtected || group.pid == ownProcessID
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -528,7 +551,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 spacing: 6
             ) {
                 ForEach(group.ports) { port in
-                    portChip(port)
+                    portChip(port, tunnel: tunnels[port.port])
                 }
             }
             .padding(.leading, 8)
@@ -545,9 +568,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         )
     }
 
-    private func portChip(_ port: ListeningPort) -> some View {
-        let tunnel = controller.quickTunnel(forPort: port.port)
-
+    private func portChip(_ port: ListeningPort, tunnel: CloudflareQuickTunnel?) -> some View {
         return HStack(spacing: 4) {
             Text(":\(port.port)")
                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -669,7 +690,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                         isBusy: controller.isScanningPorts,
                         isDisabled: controller.isScanningPorts
                     ) {
-                        Task { await controller.refreshLocalPorts() }
+                        Task { await controller.forceRefreshLocalPorts() }
                     }
 
                     PortsActionButton(
@@ -723,7 +744,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         if isVisibleTab && mode == .local {
             VStack(spacing: 0) {
                 Button("") {
-                    Task { await controller.refreshLocalPorts() }
+                    Task { await controller.forceRefreshLocalPorts() }
                 }
                 .keyboardShortcut("r", modifiers: .command)
 
@@ -794,7 +815,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                     isBusy: controller.isRefreshingCloudflare,
                     isDisabled: controller.isRefreshingCloudflare
                 ) {
-                    Task { await controller.refreshCloudflare() }
+                    Task { await controller.forceRefreshCloudflare() }
                 }
             }
 
@@ -850,7 +871,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 Button {
-                    Task { await controller.refreshCloudflare() }
+                    Task { await controller.forceRefreshCloudflare() }
                 } label: {
                     HStack(spacing: 4) {
                         if controller.isRefreshingCloudflare {
@@ -1160,7 +1181,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                     isBusy: controller.isRefreshingCloudflare,
                     isDisabled: controller.isRefreshingCloudflare
                 ) {
-                    Task { await controller.refreshCloudflare() }
+                    Task { await controller.forceRefreshCloudflare() }
                 }
             }
 

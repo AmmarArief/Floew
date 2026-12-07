@@ -18,6 +18,7 @@
 		0F6D04E42F9452000077CF3E /* Exceptions for "FloewApp" folder in "Floew" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppIcon.icon,
 				Info.plist,
 			);
 			target = 0F6D04D12F944FB70077CF3E /* Floew */;

@@ -441,12 +441,13 @@ struct MenuBarContentView: View {
                     .padding(.vertical, 10)
                 } else {
                     let presets = sortedPresets
+                    let runningIDs = AppBundleResolver.runningBundleIDs()
                     let presetList = VStack(spacing: 6) {
                         ForEach(presets) { preset in
                             let isInspected = focusedPreset?.id == preset.id
                             let isRunningPreset = workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
-                            let apps = AppBundleResolver.resolvedApps(for: preset)
+                            let apps = AppBundleResolver.resolvedApps(for: preset, runningIDs: runningIDs)
                             FastLaunchPresetRow(
                                 preset: preset,
                                 layoutName: layout?.name,
@@ -484,7 +485,7 @@ struct MenuBarContentView: View {
                     }
 
                     if let preset = focusedPreset {
-                        let apps = AppBundleResolver.resolvedApps(for: preset)
+                        let apps = AppBundleResolver.resolvedApps(for: preset, runningIDs: runningIDs)
                         CardDivider()
                         launchAppsSection(for: preset, apps: apps)
                     }
@@ -1390,10 +1391,42 @@ private enum AppBundleResolver {
 
     /// Cached per-bundle display name & app icon so tab transitions never block
     /// the main thread on repeated `NSWorkspace.icon(forFile:)` disk reads.
-    @MainActor private static var metadataCache: [String: CachedMetadata] = [:]
+    /// `NSCache` bounds the memory (full-size app icons are expensive) and drops
+    /// entries under pressure instead of growing for every bundle ID ever seen.
+    /// Icons are re-rendered at the row's 17 pt size so the cache never holds a
+    /// 512 px bitmap for a 17 px tile.
+    @MainActor private static let metadataCache: NSCache<NSString, MetadataBox> = {
+        let cache = NSCache<NSString, MetadataBox>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    /// `NSCache` needs a class payload; this box keeps the cache `@MainActor`-safe.
+    private final class MetadataBox {
+        let metadata: CachedMetadata
+
+        init(_ metadata: CachedMetadata) {
+            self.metadata = metadata
+        }
+    }
+
+    /// Snapshot of bundle IDs with a running app. `NSWorkspace.runningApplications`
+    /// copies and filters every process on the system, and the Fast Launch rows
+    /// re-evaluate on each 1 Hz Keep Awake countdown tick, so the snapshot is
+    /// taken once per render pass instead of once per preset row.
+    @MainActor
+    static func runningBundleIDs() -> Set<String> {
+        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
 
     @MainActor
     static func resolvedApps(for preset: Workspace) -> [ResolvedAppInfo] {
+        resolvedApps(for: preset, runningIDs: runningBundleIDs())
+    }
+
+    @MainActor
+    static func resolvedApps(for preset: Workspace, runningIDs: Set<String>) -> [ResolvedAppInfo] {
         // Preserve configured order while deduplicating pinnedApps + appsToLaunch.
         var seen = Set<String>()
         var orderedIDs: [String] = []
@@ -1403,25 +1436,24 @@ private enum AppBundleResolver {
             }
         }
 
-        let runningIDs = Set(
-            NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
-        )
-
         return orderedIDs.map { id in
+            let key = id as NSString
             let meta: CachedMetadata
-            if let cached = metadataCache[id] {
+            if let cached = metadataCache.object(forKey: key)?.metadata {
                 meta = cached
             } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                 let rawName = FileManager.default.displayName(atPath: url.path)
                 let cleanName = rawName.hasSuffix(".app")
                     ? String(rawName.dropLast(4))
                     : rawName
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
+                let icon = Self.rowSizedIcon(forFile: url.path)
                 meta = CachedMetadata(name: cleanName, icon: icon)
-                metadataCache[id] = meta
+                // Cost is dominated by the bitmap, so charge the rendered icon.
+                let cost = icon.map { Int($0.size.width * $0.size.height * 4) } ?? 512
+                metadataCache.setObject(MetadataBox(meta), forKey: key, cost: cost)
             } else {
                 meta = CachedMetadata(name: id.components(separatedBy: ".").last ?? id, icon: nil)
-                metadataCache[id] = meta
+                metadataCache.setObject(MetadataBox(meta), forKey: key, cost: 512)
             }
             return ResolvedAppInfo(
                 bundleID: id,
@@ -1430,6 +1462,21 @@ private enum AppBundleResolver {
                 isRunning: runningIDs.contains(id)
             )
         }
+    }
+
+    /// Rasterizes an app icon once at the size the launch rows draw it (17 pt),
+    /// keeping Retina crispness without retaining the full-size icon artwork.
+    @MainActor
+    private static func rowSizedIcon(forFile path: String) -> NSImage? {
+        let source = NSWorkspace.shared.icon(forFile: path)
+        let side: CGFloat = 17
+        let target = NSSize(width: side, height: side)
+        guard source.size != target else { return source }
+        let resized = NSImage(size: target, flipped: false) { rect in
+            source.draw(in: rect, from: .zero, operation: .copy, fraction: 1.0)
+            return true
+        }
+        return resized
     }
 }
 
@@ -1600,10 +1647,18 @@ private struct PresetLogoBadge: View {
     let iconName: String
     let isSelected: Bool
 
+    /// `NSImage(systemSymbolName:)` builds a symbol image just to answer "does
+    /// this name exist?" and it ran on every preset row of every render. Memoize
+    /// the answer per symbol name; the set of preset icons is tiny and stable.
+    @MainActor private static var knownSymbols: [String: Bool] = [:]
+
     private var safeSymbol: String {
-        NSImage(systemSymbolName: iconName, accessibilityDescription: nil) != nil
-            ? iconName
-            : "bolt.fill"
+        if let known = Self.knownSymbols[iconName] {
+            return known ? iconName : "bolt.fill"
+        }
+        let exists = NSImage(systemSymbolName: iconName, accessibilityDescription: nil) != nil
+        Self.knownSymbols[iconName] = exists
+        return exists ? iconName : "bolt.fill"
     }
 
     var body: some View {
