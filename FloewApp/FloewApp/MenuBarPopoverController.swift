@@ -230,6 +230,9 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
                     self?.close()
+                },
+                onPreferredHeightChange: { [weak self] height in
+                    self?.updatePopoverHeight(height)
                 }
             )
             .environmentObject(coordinator)
@@ -240,8 +243,27 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(updateInstaller)
         )
         let hostingController = NSHostingController(rootView: content)
-        hostingController.sizingOptions = [.preferredContentSize]
+        // We drive `popover.contentSize` ourselves inside `NSAnimationContext` so
+        // switching between tabs of different heights animates smoothly instead of snapping.
+        hostingController.sizingOptions = []
         return hostingController
+    }
+
+    private func updatePopoverHeight(_ height: CGFloat) {
+        let clamped = min(max(height.rounded(), 180), 760)
+        let target = NSSize(width: 328, height: clamped)
+        guard abs(popover.contentSize.height - target.height) > 0.5
+            || abs(popover.contentSize.width - target.width) > 0.5 else { return }
+        if popover.isShown {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.24
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                context.allowsImplicitAnimation = true
+                popover.contentSize = target
+            }
+        } else {
+            popover.contentSize = target
+        }
     }
 
     private func updateStatusIcon(freeMode: Bool, availableVersion: String?, isInstalling: Bool) {

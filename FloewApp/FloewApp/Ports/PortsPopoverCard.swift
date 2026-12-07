@@ -17,11 +17,14 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
     @ObservedObject var controller: Controller
     @Binding var config: PortsConfig
     let language: AppLanguage
+    var isVisibleTab: Bool = true
     let onOpenSettings: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var mode: PortViewMode = .local
+    @Namespace private var modeSwitchNS
     @State private var searchQuery = ""
     @State private var isTreeView = false
     @State private var confirmingKillAll = false
@@ -47,12 +50,33 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
 
             popoverDivider
 
-            Group {
-                switch mode {
-                case .local:      localBody
-                case .cloudflare: cloudflareBody
+            ZStack(alignment: .top) {
+                if mode == .local {
+                    localBody
+                        .compositingGroup()
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(x: -18)),
+                                    removal: .opacity.combined(with: .offset(x: -14))
+                                )
+                        )
+                } else {
+                    cloudflareBody
+                        .compositingGroup()
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(x: 18)),
+                                    removal: .opacity.combined(with: .offset(x: 14))
+                                )
+                        )
                 }
             }
+            .clipped()
+            .animation(modeSpring, value: mode)
 
             popoverDivider
 
@@ -76,7 +100,16 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         )
         .background(shortcutButtons)
         .task {
-            await controller.refreshLocalPorts()
+            if isVisibleTab {
+                await controller.refreshLocalPorts()
+            }
+        }
+        .onChange(of: isVisibleTab) { _, visible in
+            if visible {
+                Task { await controller.refreshLocalPorts() }
+            } else {
+                confirmKillAll(show: false)
+            }
         }
         .onChange(of: mode) { _, newMode in
             confirmKillAll(show: false)
@@ -90,6 +123,12 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
 
     // MARK: - Mode Switcher
 
+    private var modeSpring: Animation {
+        reduceMotion
+            ? .easeOut(duration: 0.12)
+            : .spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.06)
+    }
+
     private var modeSwitcher: some View {
         HStack(spacing: 3) {
             PortsModeSegment(
@@ -97,9 +136,10 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 badgeText: "\(visiblePorts.count)",
                 badgeTint: accent,
                 showsDot: false,
-                isSelected: mode == .local
+                isSelected: mode == .local,
+                namespace: modeSwitchNS
             ) {
-                withAnimation(.easeOut(duration: 0.14)) { mode = .local }
+                withAnimation(modeSpring) { mode = .local }
             }
 
             PortsModeSegment(
@@ -107,9 +147,10 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 badgeText: controller.activeTunnelCount > 0 ? "\(controller.activeTunnelCount)" : nil,
                 badgeTint: PortsUI.emerald,
                 showsDot: controller.activeTunnelCount > 0,
-                isSelected: mode == .cloudflare
+                isSelected: mode == .cloudflare,
+                namespace: modeSwitchNS
             ) {
-                withAnimation(.easeOut(duration: 0.14)) { mode = .cloudflare }
+                withAnimation(modeSpring) { mode = .cloudflare }
             }
         }
         .padding(3)
@@ -679,7 +720,7 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
 
     @ViewBuilder
     private var shortcutButtons: some View {
-        if mode == .local {
+        if isVisibleTab && mode == .local {
             VStack(spacing: 0) {
                 Button("") {
                     Task { await controller.refreshLocalPorts() }
@@ -1384,6 +1425,7 @@ private struct PortsModeSegment: View {
     let badgeTint: Color
     let showsDot: Bool
     let isSelected: Bool
+    let namespace: Namespace.ID
     let action: () -> Void
 
     @State private var isHovering = false
@@ -1418,14 +1460,18 @@ private struct PortsModeSegment: View {
             .foregroundStyle(isSelected ? Color.white : Color.primary.opacity(0.82))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? PortsUI.accent
-                            : Color.primary.opacity(isHovering ? 0.08 : 0.0)
-                    )
-            )
+            .background {
+                ZStack {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .fill(PortsUI.accent)
+                            .matchedGeometryEffect(id: "portsModePill", in: namespace)
+                    } else if isHovering {
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .fill(Color.primary.opacity(0.08))
+                    }
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
         }
         .buttonStyle(.plain)
