@@ -91,39 +91,27 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
     }
 }
 
-/// Persisted customization for Floew's menu bar icon and popover tab bar.
+/// Persisted customization for Floew's popover tab bar.
+///
+/// Floew's menu bar mark is fixed: the sailboat `MenuBarIcon` is part of the
+/// brand and is never user-swappable. Older `settings.json` files that still
+/// carry a `menuBarIconSymbol` key decode cleanly; the key is ignored.
 public struct MenuBarConfig: Codable, Equatable, Sendable {
-    /// Curated SF Symbols offered in Settings → Menu bar (`nil` = default Floew sailboat mark).
-    public static let curatedIconSymbols: [String] = [
-        "bolt.fill", "star.fill", "heart.fill", "flame.fill", "sparkles",
-        "leaf.fill", "drop.fill", "snowflake", "sun.max.fill", "moon.fill",
-        "cloud.fill", "mountain.2.fill", "circle.fill", "square.fill", "diamond.fill",
-        "hexagon.fill", "infinity", "command", "cpu.fill", "terminal.fill",
-        "waveform", "wand.and.stars", "key.fill", "crown.fill", "gamecontroller.fill",
-        "headphones", "music.note", "paperplane.fill", "network", "speaker.wave.2.fill",
-    ]
-
     public var tabOrder: [MenuBarFeatureTab]
     public var enabledTabs: [MenuBarFeatureTab]
-    /// `nil` uses Floew's canonical `MenuBarIcon` sailboat template.
-    public var menuBarIconSymbol: String?
 
     public static let `default` = MenuBarConfig(
         tabOrder: MenuBarFeatureTab.allCases,
-        enabledTabs: MenuBarFeatureTab.allCases,
-        menuBarIconSymbol: nil
+        enabledTabs: MenuBarFeatureTab.allCases
     )
 
     public init(
         tabOrder: [MenuBarFeatureTab] = MenuBarFeatureTab.allCases,
-        enabledTabs: [MenuBarFeatureTab] = MenuBarFeatureTab.allCases,
-        menuBarIconSymbol: String? = nil
+        enabledTabs: [MenuBarFeatureTab] = MenuBarFeatureTab.allCases
     ) {
         self.tabOrder = Self.canonicalOrder(tabOrder)
         let validEnabled = Self.canonicalEnabled(enabledTabs, order: self.tabOrder)
         self.enabledTabs = validEnabled
-        let trimmed = menuBarIconSymbol?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.menuBarIconSymbol = (trimmed?.isEmpty == false) ? trimmed : nil
     }
 
     /// Tabs currently visible in the popover, in the user's chosen order.
@@ -177,21 +165,18 @@ public struct MenuBarConfig: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case tabOrder
         case enabledTabs
-        case menuBarIconSymbol
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let rawOrder = try c.decodeIfPresent([MenuBarFeatureTab].self, forKey: .tabOrder) ?? MenuBarFeatureTab.allCases
         let rawEnabled = try c.decodeIfPresent([MenuBarFeatureTab].self, forKey: .enabledTabs) ?? MenuBarFeatureTab.allCases
-        let rawIcon = try c.decodeIfPresent(String.self, forKey: .menuBarIconSymbol)
         // Newly added feature tabs (not present in an older saved tabOrder) default to enabled
         // so upgrading users discover new features automatically unless they turn them off.
         let missingFromSavedOrder = MenuBarFeatureTab.allCases.filter { !rawOrder.contains($0) }
         self.init(
             tabOrder: rawOrder,
-            enabledTabs: rawEnabled + missingFromSavedOrder,
-            menuBarIconSymbol: rawIcon
+            enabledTabs: rawEnabled + missingFromSavedOrder
         )
     }
 

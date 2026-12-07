@@ -187,6 +187,11 @@ struct FloewVUMeter: View {
 // MARK: - Compact Device Menu
 
 /// Capsule-styled audio device picker shared by the popover and Settings.
+///
+/// A bare SwiftUI `Menu` loses its capsule chrome (fill, stroke, indicator)
+/// inside AppKit-hosted cards, which made devices look like plain text. The
+/// capsule is a real button and the choices open as a native `NSMenu`
+/// anchored to it.
 struct FloewDeviceMenu: View {
     let devices: [AudioDeviceInfo]
     let selectedUID: String?
@@ -196,75 +201,234 @@ struct FloewDeviceMenu: View {
     let onSelect: (String?) -> Void
 
     @State private var isHovering = false
+    @State private var anchorStore = DeviceMenuAnchorStore()
 
     private var selectedDevice: AudioDeviceInfo? {
         guard let selectedUID else { return nil }
         return devices.first { $0.uid == selectedUID }
     }
 
+    private var selectedName: String {
+        selectedDevice?.name ?? language.t("Default", id: "Bawaan")
+    }
+
+    /// `true` when no alternative choice exists, so the menu explains itself.
+    private var hasSingleDevice: Bool {
+        !includesDefaultOption && devices.count <= 1
+    }
+
     var body: some View {
-        Menu {
-            if includesDefaultOption {
-                Button {
-                    onSelect(nil)
-                } label: {
-                    menuItemLabel(name: language.t("Default", id: "Bawaan"), uid: nil)
-                }
-                if !devices.isEmpty {
-                    Divider()
-                }
-            }
-            ForEach(devices) { device in
-                Button {
-                    onSelect(device.uid)
-                } label: {
-                    menuItemLabel(name: device.name, uid: device.uid)
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                if let selectedDevice {
-                    Image(systemName: selectedDevice.isBluetooth ? "bluetooth" : "hifispeaker.fill")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(selectedDevice.isBluetooth ? SoundUI.accent : Color.secondary)
-                }
-                Text(selectedDevice?.name ?? language.t("Default", id: "Bawaan"))
+        Button(action: showMenu) {
+            HStack(spacing: 4.5) {
+                Image(systemName: selectedDevice?.isBluetooth == true ? "dot.radiowaves.left.and.right" : "hifispeaker.fill")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(
+                        selectedDevice?.isBluetooth == true
+                            ? SoundUI.accent
+                            : Color.primary.opacity(0.55)
+                    )
+                Text(selectedName)
                     .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.88))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(width: maxLabelWidth, alignment: .leading)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 7.5, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isHovering ? SoundUI.accent : Color.primary.opacity(0.55))
             }
-            .foregroundStyle(Color.primary.opacity(0.86))
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .padding(.vertical, 3.5)
             .background(
                 Capsule()
-                    .fill(isHovering ? Color.primary.opacity(0.13) : Color.primary.opacity(0.07))
+                    .fill(isHovering ? SoundUI.accent.opacity(0.16) : Color.primary.opacity(0.07))
             )
             .overlay(
                 Capsule()
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
+                    .stroke(
+                        isHovering ? SoundUI.accent.opacity(0.40) : Color.primary.opacity(0.16),
+                        lineWidth: 0.75
+                    )
             )
             .contentShape(Capsule())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottomLeading) {
+            DeviceMenuAnchor(store: anchorStore)
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+        }
         .onHover { hovering in
+            if hovering, !isHovering {
+                NSCursor.pointingHand.push()
+            } else if !hovering, isHovering {
+                NSCursor.pop()
+            }
             isHovering = hovering
         }
-        .help(selectedDevice?.name ?? language.t("Default", id: "Bawaan"))
+        .onDisappear {
+            if isHovering {
+                NSCursor.pop()
+                isHovering = false
+            }
+        }
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+        .help(
+            hasSingleDevice
+                ? language.t(
+                    "Connect another device to switch.",
+                    id: "Sambungkan perangkat lain untuk beralih."
+                )
+                : selectedName
+        )
+        .accessibilityLabel(Text(selectedName))
+        .accessibilityHint(Text(language.t("Choose an audio device", id: "Pilih perangkat audio")))
     }
 
-    @ViewBuilder
-    private func menuItemLabel(name: String, uid: String?) -> some View {
-        if selectedUID == uid {
-            Label(name, systemImage: "checkmark")
-        } else {
-            Text(name)
+    private func showMenu() {
+        guard let view = anchorStore.view, view.window != nil else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let forwarder = DeviceMenuActionForwarder()
+
+        func addItem(title: String, isActive: Bool, action: (() -> Void)?) {
+            let item = NSMenuItem(
+                title: title,
+                action: action == nil ? nil : #selector(DeviceMenuActionForwarder.invoke(_:)),
+                keyEquivalent: ""
+            )
+            item.target = forwarder
+            item.state = isActive ? .on : .off
+            item.isEnabled = action != nil
+            if let action {
+                item.tag = forwarder.actions.count
+                forwarder.actions.append(action)
+            }
+            menu.addItem(item)
         }
+
+        if includesDefaultOption {
+            addItem(title: language.t("Default", id: "Bawaan"), isActive: selectedUID == nil) {
+                onSelect(nil)
+            }
+            if !devices.isEmpty {
+                menu.addItem(.separator())
+            }
+        }
+        for device in devices {
+            addItem(title: device.name, isActive: selectedUID == device.uid) {
+                onSelect(device.uid)
+            }
+        }
+        if hasSingleDevice {
+            menu.addItem(.separator())
+            addItem(
+                title: language.t(
+                    "Connect another device to switch",
+                    id: "Sambungkan perangkat lain untuk beralih"
+                ),
+                isActive: false,
+                action: nil
+            )
+        }
+        // `popUp` runs the menu modally; keep the forwarder alive explicitly so
+        // Release ARC cannot free the items' weak target before a click lands.
+        _ = withExtendedLifetime(forwarder) {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 1), in: view)
+        }
+    }
+}
+
+/// Keeps the capsule's backing `NSView` so `NSMenu` can anchor to it without
+/// mutating SwiftUI state during view updates.
+private final class DeviceMenuAnchorStore {
+    weak var view: NSView?
+}
+
+private struct DeviceMenuAnchor: NSViewRepresentable {
+    let store: DeviceMenuAnchorStore
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        store.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        store.view = nsView
+    }
+}
+
+private final class DeviceMenuActionForwarder: NSObject {
+    var actions: [() -> Void] = []
+
+    @objc func invoke(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < actions.count else { return }
+        actions[sender.tag]()
+    }
+}
+
+// MARK: - Background Process Pill
+
+/// Small capsule that folds daemons and helper processes into the App Mixer.
+/// Shows the hidden count while off and reads "Showing system" while on.
+struct SoundBackgroundProcessPill: View {
+    let hiddenCount: Int
+    let isShowing: Bool
+    let language: AppLanguage
+    var compact: Bool = false
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    private var title: String {
+        if isShowing {
+            return language.t("Showing system", id: "Sistem ditampilkan")
+        }
+        return compact
+            ? language.t("+\(hiddenCount) system", id: "+\(hiddenCount) sistem")
+            : language.t("Show system (+\(hiddenCount))", id: "Tampilkan sistem (+\(hiddenCount))")
+    }
+
+    private var helpText: String {
+        isShowing
+            ? language.t("Hide system & helper processes", id: "Sembunyikan proses sistem & helper")
+            : language.t("Show system & helper processes", id: "Tampilkan proses sistem & helper")
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3.5) {
+                Image(systemName: isShowing ? "checkmark.circle.fill" : "gearshape.2.fill")
+                    .font(.system(size: 8.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(isShowing ? SoundUI.accent : Color.primary.opacity(0.74))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(
+                Capsule()
+                    .fill(isShowing ? SoundUI.accent.opacity(0.15) : Color.primary.opacity(0.06))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(
+                        isShowing
+                            ? SoundUI.accent.opacity(0.36)
+                            : (isHovering ? Color.primary.opacity(0.24) : Color.primary.opacity(0.11)),
+                        lineWidth: 0.75
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(helpText)
+        .accessibilityLabel(Text(title))
+        .accessibilityHint(Text(helpText))
     }
 }
 
@@ -637,22 +801,20 @@ struct SoundPopoverCard<Controller: SoundStudioManaging>: View {
     }
 
     private var playingCount: Int {
-        controller.appEntries.filter(\.isPlayingAudio).count
+        visibleApps.filter(\.isPlayingAudio).count
+    }
+
+    /// System/helper rows folded behind the "Show system" pill.
+    private var hiddenBackgroundCount: Int {
+        SoundMixerFilter.hiddenBackgroundCount(controller.appEntries)
     }
 
     private var visibleApps: [AppAudioEntry] {
-        let filtered = config.showIdleApps
-            ? controller.appEntries
-            : controller.appEntries.filter {
-                $0.isPlayingAudio
-                    || $0.isBoosted
-                    || $0.isMuted
-                    || $0.isSolo
-                    || $0.isOutputUnavailable
-                    || $0.volume < 0.995
-                    || $0.outputDeviceUID != nil
-            }
-        return SoundDSP.sortedApps(filtered)
+        SoundMixerFilter.visibleApps(
+            controller.appEntries,
+            showBackgroundProcesses: config.showBackgroundProcesses,
+            showIdleApps: config.showIdleApps
+        )
     }
 
     var body: some View {
@@ -864,6 +1026,18 @@ struct SoundPopoverCard<Controller: SoundStudioManaging>: View {
                     .padding(.vertical, 2)
                     .background(Capsule().fill(SoundUI.emerald.opacity(0.14)))
             }
+            if hiddenBackgroundCount > 0 || config.showBackgroundProcesses {
+                SoundBackgroundProcessPill(
+                    hiddenCount: hiddenBackgroundCount,
+                    isShowing: config.showBackgroundProcesses,
+                    language: language,
+                    compact: true
+                ) {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        config.showBackgroundProcesses.toggle()
+                    }
+                }
+            }
             Spacer(minLength: 4)
             if let soloID = controller.soloedBundleID {
                 let soloName = controller.appEntries.first { $0.bundleID == soloID }?.appName
@@ -1037,6 +1211,10 @@ struct SoundPopoverCard<Controller: SoundStudioManaging>: View {
                     compactToggle(
                         title: language.t("Show idle apps", id: "Tampilkan aplikasi diam"),
                         isOn: $config.showIdleApps
+                    )
+                    compactToggle(
+                        title: language.t("Show system & helpers", id: "Tampilkan sistem & helper"),
+                        isOn: $config.showBackgroundProcesses
                     )
                     VStack(alignment: .leading, spacing: 5) {
                         Text(language.t("Boost cap", id: "Batas boost"))

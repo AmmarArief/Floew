@@ -16,6 +16,8 @@ final class CoreAudioHAL {
         let bundleID: String
         let pid: Int32
         let appName: String
+        /// `false` for daemons, helpers, and system agents.
+        let isPrimaryUserApp: Bool
         let isPlayingAudio: Bool
         /// CoreAudio process object ID used to build a `CATapDescription`.
         let processObjectID: AudioObjectID
@@ -142,10 +144,17 @@ final class CoreAudioHAL {
                 name = nil
             }
             guard let appName = name else { continue }
+            let resolvedBundleID = app?.bundleIdentifier ?? bundleID
+            let isPrimaryUserApp = AudioProcessClassifier.isPrimaryUserApp(
+                bundleID: resolvedBundleID,
+                appName: appName,
+                isRegularApplication: app?.activationPolicy == .regular
+            )
             result.append(RunningAudioProcess(
-                bundleID: app?.bundleIdentifier ?? bundleID,
+                bundleID: resolvedBundleID,
                 pid: pid,
                 appName: appName,
+                isPrimaryUserApp: isPrimaryUserApp,
                 isPlayingAudio: runningOutput(objectID: objectID),
                 processObjectID: objectID
             ))

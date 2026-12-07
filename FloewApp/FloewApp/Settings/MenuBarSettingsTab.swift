@@ -1,10 +1,9 @@
-import AppKit
 import FloewCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings → Menu bar: live popover mini-preview, drag-to-reorder feature
-/// tabs with on/off toggles, and the idle menu bar icon picker.
+/// Settings → Menu bar: live popover mini-preview and drag-to-reorder feature
+/// tabs with on/off toggles. Floew's sailboat menu bar mark is fixed.
 struct MenuBarSettingsTab: View {
     @ObservedObject var settingsVM: SettingsStoreViewModel
 
@@ -26,7 +25,6 @@ struct MenuBarSettingsTab: View {
             header
             previewSection
             tabsSection
-            iconSection
         }
     }
 
@@ -38,8 +36,8 @@ struct MenuBarSettingsTab: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.primary)
             Text(lang.t(
-                "Pick the features Floew shows in its menu bar panel, set their order, and choose its idle icon.",
-                id: "Pilih fitur yang tampil di panel menu bar Floew, atur urutannya, dan tentukan ikonnya."
+                "Pick the features Floew shows in its menu bar panel and set their order.",
+                id: "Pilih fitur yang tampil di panel menu bar Floew dan atur urutannya."
             ))
             .font(.system(size: 12.5))
             .foregroundStyle(.secondary)
@@ -178,82 +176,6 @@ struct MenuBarSettingsTab: View {
         let updated = settingsVM.menuBar.moving(tab: source, to: destinationIndex)
         guard updated != settingsVM.menuBar else { return }
         withAnimation(reorderAnimation) {
-            settingsVM.setMenuBar(updated)
-        }
-    }
-
-    // MARK: - Section 3: Menu Bar Icon
-
-    private var iconSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsSectionHeading(lang.t("Menu bar icon", id: "Ikon menu bar"))
-
-            SettingsCard {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        MenuBarIconBadge(symbol: config.menuBarIconSymbol)
-
-                        VStack(alignment: .leading, spacing: 2.5) {
-                            Text(lang.t("Menu bar icon", id: "Ikon menu bar"))
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(lang.t(
-                                "Choose the icon Floew shows in the macOS menu bar.",
-                                id: "Pilih ikon yang ditampilkan Floew di menu bar macOS."
-                            ))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        if let symbol = config.menuBarIconSymbol {
-                            Text(symbol)
-                                .font(.system(size: 10.5, weight: .medium).monospaced())
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        } else {
-                            Text(lang.t("Sailboat mark", id: "Ikon perahu"))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    SettingsDivider()
-
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 9),
-                        spacing: 6
-                    ) {
-                        MenuBarIconTile(
-                            symbol: nil,
-                            label: lang.t("Floew sailboat", id: "Perahu Floew"),
-                            isSelected: config.menuBarIconSymbol == nil
-                        ) {
-                            setMenuBarIcon(nil)
-                        }
-
-                        ForEach(MenuBarConfig.curatedIconSymbols, id: \.self) { symbol in
-                            MenuBarIconTile(
-                                symbol: symbol,
-                                label: symbol,
-                                isSelected: config.menuBarIconSymbol == symbol
-                            ) {
-                                setMenuBarIcon(symbol)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func setMenuBarIcon(_ symbol: String?) {
-        var updated = settingsVM.menuBar
-        guard updated.menuBarIconSymbol != symbol else { return }
-        updated.menuBarIconSymbol = symbol
-        withAnimation(.easeOut(duration: 0.16)) {
             settingsVM.setMenuBar(updated)
         }
     }
@@ -526,29 +448,20 @@ private struct MenuBarPopoverPreview: View {
         )
     }
 
-    @ViewBuilder
     private var floewMenuBarIcon: some View {
-        Group {
-            if let symbol = config.menuBarIconSymbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 9.5, weight: .semibold))
-            } else {
-                Image("MenuBarIcon")
-                    .renderingMode(.template)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 13, height: 9)
-            }
-        }
-        .foregroundStyle(.white)
-        .frame(width: 24, height: 17)
-        .background(
-            Capsule()
-                .fill(SettingsTheme.accentBlue)
-                .shadow(color: SettingsTheme.accentBlue.opacity(0.35), radius: 3, y: 1)
-        )
-        .animation(.easeOut(duration: 0.18), value: config.menuBarIconSymbol)
+        Image("MenuBarIcon")
+            .renderingMode(.template)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: 13, height: 9)
+            .foregroundStyle(.white)
+            .frame(width: 24, height: 17)
+            .background(
+                Capsule()
+                    .fill(SettingsTheme.accentBlue)
+                    .shadow(color: SettingsTheme.accentBlue.opacity(0.35), radius: 3, y: 1)
+            )
     }
 
     private var popoverCard: some View {
@@ -634,97 +547,5 @@ private struct PreviewCaret: Shape {
         path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
         path.closeSubpath()
         return path
-    }
-}
-
-// MARK: - Icon Picker
-
-private struct MenuBarIconBadge: View {
-    let symbol: String?
-    var size: CGFloat = 34
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(SettingsTheme.accentBlue.opacity(0.15))
-                .frame(width: size, height: size)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(SettingsTheme.accentBlue.opacity(0.26), lineWidth: 0.75)
-                .frame(width: size, height: size)
-
-            if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.44, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.accentBlue)
-            } else {
-                Image("MenuBarIcon")
-                    .renderingMode(.template)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: size * 0.62, height: size * 0.42)
-                    .foregroundStyle(SettingsTheme.accentBlue)
-            }
-        }
-        .fixedSize()
-        .animation(.easeOut(duration: 0.16), value: symbol)
-    }
-}
-
-private struct MenuBarIconTile: View {
-    let symbol: String?
-    let label: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(tileFill)
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(tileStroke, lineWidth: isSelected ? 1.5 : 0.75)
-                icon
-                    .foregroundStyle(Color.primary.opacity(isSelected ? 0.95 : 0.82))
-            }
-            .frame(height: 32)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onHover { hovering = $0 }
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        if let symbol {
-            Image(systemName: symbol)
-                .font(.system(size: 13.5, weight: .medium))
-        } else {
-            Image("MenuBarIcon")
-                .renderingMode(.template)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: 20, height: 14)
-        }
-    }
-
-    private var tileFill: Color {
-        if isSelected {
-            return SettingsTheme.accentBlue.opacity(0.24)
-        }
-        return hovering ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06)
-    }
-
-    private var tileStroke: Color {
-        if isSelected {
-            return Color(red: 0.28, green: 0.58, blue: 1.0)
-        }
-        return Color.primary.opacity(0.10)
     }
 }

@@ -138,13 +138,6 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         .sink { _ in refreshStatus() }
         .store(in: &statusIconCancellables)
 
-        settingsStore.$menuBar
-            .map(\.menuBarIconSymbol)
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { _ in refreshStatus() }
-            .store(in: &statusIconCancellables)
-
         popover.appearance = settingsStore.general.appearance.nsAppearance
         settingsStore.$general
             .map(\.appearance)
@@ -291,18 +284,11 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let badgeText = keepAwakeConfig.showRemainingTimeInMenuBar ? keepAwakeController.menuBarBadgeText : nil
         let hasBadge = !(badgeText?.isEmpty ?? true)
 
-        let idleSource: StatusIconSource = {
-            if let customSymbol = settingsStore.menuBar.menuBarIconSymbol {
-                return .sfSymbol(customSymbol)
-            }
-            return .floew
-        }()
-
         let source: StatusIconSource
         let tint: NSColor?
         let toolTip: String
         if let version = availableVersion, !isInstalling {
-            source = idleSource
+            source = .floew
             tint = Self.updateRed
             toolTip = "Floew — Update v\(version) available"
         } else if keepAwakeRunning {
@@ -315,7 +301,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 toolTip = "Floew — Keep Awake"
             }
         } else {
-            source = idleSource
+            source = .floew
             tint = nil
             if isInstalling {
                 toolTip = "Floew — Updating…"
