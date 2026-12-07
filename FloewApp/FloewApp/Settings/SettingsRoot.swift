@@ -49,6 +49,7 @@ struct SettingsRoot: View {
         case layouts
         case interaction
         case keepAwake
+        case ports
         case hotkeys
         case advanced
         case about
@@ -63,6 +64,7 @@ struct SettingsRoot: View {
             case .layouts:     return lang.t("Layouts", id: "Layout")
             case .interaction: return lang.t("Interaction", id: "Interaksi")
             case .keepAwake:   return "Keep Awake"
+            case .ports:       return lang.t("Ports & Tunnels", id: "Port & Tunnel")
             case .hotkeys:     return lang.t("Keyboard shortcuts", id: "Pintasan keyboard")
             case .advanced:    return lang.t("Advanced", id: "Lanjutan")
             case .about:       return lang.t("About", id: "Tentang")
@@ -77,6 +79,7 @@ struct SettingsRoot: View {
             case .layouts:     return "rectangle.split.2x2"
             case .interaction: return "hand.draw"
             case .keepAwake:   return "sun.max.fill"
+            case .ports:       return "network"
             case .hotkeys:     return "command"
             case .advanced:    return "wrench.and.screwdriver"
             case .about:       return "info.circle"
@@ -91,6 +94,7 @@ struct SettingsRoot: View {
             case .layouts:     return "layouts tiling snap halves thirds quads custom split tata letak"
             case .interaction: return "interaction animation smooth duration easing drag swap dock space language bahasa inggris indonesia"
             case .keepAwake:   return "keep awake caffeinate sleep display battery lid power charger pointer timer energi layar baterai tidur"
+            case .ports:       return "ports tunnels cloudflare cloudflared local kill lsof tree view dev server portkiller port tunnel lokal"
             case .hotkeys:     return "keyboard shortcuts hotkeys bindings record pintasan"
             case .advanced:    return "advanced backup export import permissions reset accessibility data cadangan izin"
             case .about:       return "about version updates github diagnostics welcome tentang versi pembaruan"
@@ -100,13 +104,14 @@ struct SettingsRoot: View {
     }
 
     private static let essentialsTabs: [Tab] = [.general, .workspaces, .layouts, .interaction]
-    private static let energyTabs: [Tab] = [.keepAwake]
+    private static let utilityTabs: [Tab] = [.keepAwake, .ports]
     private static let appTabs: [Tab] = [.hotkeys, .advanced, .about, .whatsNew]
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @EnvironmentObject var workspaceVM: WorkspaceStoreViewModel
     @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @EnvironmentObject var keepAwakeController: KeepAwakeController
+    @EnvironmentObject var portManager: PortManager
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
@@ -141,10 +146,10 @@ struct SettingsRoot: View {
                         }
                     }
 
-                    let energy = Self.energyTabs.filter(matchesSearch)
-                    if !energy.isEmpty {
-                        Section(lang.t("Energy", id: "Energi")) {
-                            ForEach(energy) { tab in
+                    let utilities = Self.utilityTabs.filter(matchesSearch)
+                    if !utilities.isEmpty {
+                        Section(lang.t("Utilities", id: "Utilitas")) {
+                            ForEach(utilities) { tab in
                                 sidebarRow(tab).tag(tab)
                             }
                         }
@@ -212,6 +217,11 @@ struct SettingsRoot: View {
                             set: { settingsVM.setKeepAwake($0) }
                         ),
                         language: lang
+                    )
+                case .ports:
+                    PortsSettingsTab(
+                        controller: portManager,
+                        settingsVM: settingsVM
                     )
                 case .hotkeys:
                     HotkeysTab()

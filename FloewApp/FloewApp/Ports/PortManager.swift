@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import FloewCore
+import class FloewCore.Cancellable
 import Foundation
 
 /// Runtime engine for Floew's Ports & Cloudflare Tunnels feature.
@@ -31,14 +32,65 @@ final class PortManager: ObservableObject, PortManaging {
     @Published private(set) var lastError: String?
 
     private let settingsStore: SettingsStore
+    private var settingsToken: Cancellable?
+    private var lastProtectedNames: [String]
+    private var lastCustomBinaryPath: String?
 
     private var quickRuntimes: [UUID: QuickTunnelRuntime] = [:]
     private var pendingQuickTunnelPorts: Set<Int> = []
     private var namedProcesses: [String: Process] = [:]
-    private var stoppingNamedTunnels: Set<String> = []
+    private var intentionallyStoppedNamedPIDs: Set<Int32> = []
 
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
+        self.lastProtectedNames = settingsStore.ports.protectedProcessNames
+        self.lastCustomBinaryPath = settingsStore.ports.customCloudflaredPath
+        self.settingsToken = settingsStore.onChange { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleSettingsChanged()
+            }
+        }
+    }
+
+    private func handleSettingsChanged() {
+        let portsConfig = settingsStore.ports
+        if portsConfig.protectedProcessNames != lastProtectedNames {
+            lastProtectedNames = portsConfig.protectedProcessNames
+            reapplyProtectionRules(protectedProcessNames: portsConfig.protectedProcessNames)
+        }
+        if portsConfig.customCloudflaredPath != lastCustomBinaryPath {
+            lastCustomBinaryPath = portsConfig.customCloudflaredPath
+            cloudflaredStatus = .unknown
+        }
+    }
+
+    private func reapplyProtectionRules(protectedProcessNames: [String]) {
+        guard !localPorts.isEmpty else { return }
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        localPorts = localPorts.map { port in
+            let protected = PortParser.isProtected(
+                processName: port.processName,
+                pid: port.pid,
+                protectedProcessNames: protectedProcessNames,
+                selfPID: selfPID
+            )
+            // Also keep matching against compacted name (e.g. "Control Center" -> "ControlCenter").
+            let compact = port.processName.replacingOccurrences(of: " ", with: "")
+            let compactProtected = compact != port.processName && PortParser.isProtected(
+                processName: compact,
+                pid: port.pid,
+                protectedProcessNames: protectedProcessNames,
+                selfPID: selfPID
+            )
+            return ListeningPort(
+                pid: port.pid,
+                port: port.port,
+                processName: port.processName,
+                address: port.address,
+                uid: port.uid,
+                isSystemOrProtected: protected || compactProtected
+            )
+        }
     }
 
     // MARK: - Local ports
@@ -76,6 +128,7 @@ final class PortManager: ObservableObject, PortManaging {
             protectedProcessNames: config.protectedProcessNames
         )
         localPorts = enrichProcessNames(parsed, protectedProcessNames: config.protectedProcessNames)
+        lastError = nil
     }
 
     func killPort(_ port: ListeningPort) async {
@@ -85,6 +138,7 @@ final class PortManager: ObservableObject, PortManaging {
     func killProcess(pid: Int32) async {
         let selfPID = ProcessInfo.processInfo.processIdentifier
         guard pid > 1, pid != selfPID else { return }
+        guard !localPorts.contains(where: { $0.pid == pid && $0.isSystemOrProtected }) else { return }
         guard !killingPIDs.contains(pid) else { return }
 
         killingPIDs.insert(pid)
@@ -191,6 +245,8 @@ final class PortManager: ObservableObject, PortManaging {
                 "Unable to list Cloudflare tunnels.",
                 id: "Gagal mengambil daftar tunnel Cloudflare."
             )
+        } else {
+            lastError = nil
         }
     }
 
@@ -251,8 +307,9 @@ final class PortManager: ObservableObject, PortManaging {
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] finished in
             let status = finished.terminationStatus
+            let pid = finished.processIdentifier
             Task { @MainActor [weak self] in
-                self?.handleNamedTunnelExit(name: tunnelName, status: status)
+                self?.handleNamedTunnelExit(name: tunnelName, pid: pid, status: status)
             }
         }
 
@@ -265,16 +322,16 @@ final class PortManager: ObservableObject, PortManaging {
         }
 
         namedProcesses[tunnelName] = process
-        stoppingNamedTunnels.remove(tunnelName)
         startingNamedTunnels.remove(tunnelName)
         setManagedLocally(true, for: tunnelName)
     }
 
     func stopNamedTunnel(name: String) {
         guard let process = namedProcesses.removeValue(forKey: name) else { return }
-        stoppingNamedTunnels.insert(name)
-        setManagedLocally(false, for: name)
-        PortsRuntime.beginTermination(pid: process.processIdentifier)
+        let pid = process.processIdentifier
+        intentionallyStoppedNamedPIDs.insert(pid)
+        setManagedLocally(false, for: name, clearConnections: true)
+        PortsRuntime.beginTermination(pid: pid)
     }
 
     func cleanupOnTerminate() {
@@ -300,7 +357,7 @@ final class PortManager: ObservableObject, PortManaging {
 
         quickRuntimes.removeAll()
         namedProcesses.removeAll()
-        stoppingNamedTunnels.removeAll()
+        intentionallyStoppedNamedPIDs.removeAll()
         quickTunnels.removeAll()
         for index in namedTunnels.indices {
             namedTunnels[index].isManagedLocally = false
@@ -339,7 +396,7 @@ final class PortManager: ObservableObject, PortManaging {
                 processName: fullName,
                 address: port.address,
                 uid: port.uid,
-                isSystemOrProtected: PortParser.isProtected(
+                isSystemOrProtected: port.isSystemOrProtected || PortParser.isProtected(
                     processName: fullName,
                     pid: port.pid,
                     protectedProcessNames: protectedProcessNames,
@@ -375,7 +432,11 @@ final class PortManager: ObservableObject, PortManaging {
 
         let readHandler: @Sendable (FileHandle) -> Void = { [weak self, buffer = runtime.buffer] handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            if data.isEmpty {
+                // Prevent 100% CPU busy-loop when the pipe reaches EOF on macOS.
+                handle.readabilityHandler = nil
+                return
+            }
             guard let url = buffer.appendAndFindURL(data) else { return }
             Task { @MainActor [weak self] in
                 self?.markQuickTunnelLive(id: id, url: url)
@@ -466,12 +527,14 @@ final class PortManager: ObservableObject, PortManaging {
 
     // MARK: - Named tunnel lifecycle
 
-    private func handleNamedTunnelExit(name: String, status: Int32) {
-        let wasStopping = stoppingNamedTunnels.remove(name) != nil
-        namedProcesses.removeValue(forKey: name)
-        startingNamedTunnels.remove(name)
-        setManagedLocally(false, for: name)
-        guard !wasStopping else { return }
+    private func handleNamedTunnelExit(name: String, pid: Int32, status: Int32) {
+        let wasStoppedIntentionally = intentionallyStoppedNamedPIDs.remove(pid) != nil
+        if namedProcesses[name]?.processIdentifier == pid {
+            namedProcesses.removeValue(forKey: name)
+            startingNamedTunnels.remove(name)
+            setManagedLocally(false, for: name, clearConnections: true)
+        }
+        guard !wasStoppedIntentionally else { return }
         if status != 0 {
             lastError = settingsStore.language.t(
                 "cloudflared tunnel \(name) exited unexpectedly (code \(status)).",
@@ -480,9 +543,18 @@ final class PortManager: ObservableObject, PortManaging {
         }
     }
 
-    private func setManagedLocally(_ managed: Bool, for name: String) {
+    private func setManagedLocally(_ managed: Bool, for name: String, clearConnections: Bool = false) {
         guard let index = namedTunnels.firstIndex(where: { $0.name == name }) else { return }
-        if namedTunnels[index].isManagedLocally != managed {
+        if clearConnections && !namedTunnels[index].connections.isEmpty {
+            let existing = namedTunnels[index]
+            namedTunnels[index] = CloudflareNamedTunnel(
+                id: existing.id,
+                name: existing.name,
+                createdAt: existing.createdAt,
+                connections: [],
+                isManagedLocally: managed
+            )
+        } else if namedTunnels[index].isManagedLocally != managed {
             namedTunnels[index].isManagedLocally = managed
         }
     }
@@ -490,13 +562,15 @@ final class PortManager: ObservableObject, PortManaging {
     // MARK: - Binary resolution
 
     private func ensureCloudflaredBinary() async -> String? {
+        let customPath = settingsStore.ports.customCloudflaredPath
         if
+            customPath == lastCustomBinaryPath,
             let path = cloudflaredStatus.binaryPath,
-            FileManager.default.isExecutableFile(atPath: path)
+            PortsRuntime.isExecutableRegularFile(atPath: path)
         {
             return path
         }
-        let customPath = settingsStore.ports.customCloudflaredPath
+        lastCustomBinaryPath = customPath
         let survey = await Task.detached(priority: .userInitiated) {
             PortsRuntime.surveyCloudflared(customPath: customPath, includeTunnels: false)
         }.value
@@ -547,19 +621,21 @@ nonisolated private final class TunnelLogBuffer: @unchecked Sendable {
     private var lastURL: String?
 
     func appendAndFindURL(_ data: Data) -> String? {
-        let chunk = String(decoding: data, as: UTF8.self)
         lock.lock()
         defer { lock.unlock() }
+        // Once the tunnel URL is captured, stop scanning ongoing traffic logs.
+        guard lastURL == nil else { return nil }
 
+        let chunk = String(decoding: data, as: UTF8.self)
         text += chunk
         if text.count > 16_384 {
             text = String(text.suffix(16_384))
         }
-        guard
-            let url = CloudflareTunnelParser.extractQuickTunnelURL(from: text),
-            url != lastURL
-        else { return nil }
+        guard let url = CloudflareTunnelParser.extractQuickTunnelURL(from: text) else {
+            return nil
+        }
         lastURL = url
+        text = ""
         return url
     }
 }
@@ -658,22 +734,29 @@ nonisolated private enum PortsRuntime {
         )
     }
 
+    static func isExecutableRegularFile(atPath path: String) -> Bool {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
+            return false
+        }
+        return FileManager.default.isExecutableFile(atPath: path)
+    }
+
     static func resolveCloudflared(customPath: String?) -> String? {
-        let fileManager = FileManager.default
         if
             let custom = customPath?.trimmingCharacters(in: .whitespacesAndNewlines),
             !custom.isEmpty,
-            fileManager.isExecutableFile(atPath: custom)
+            isExecutableRegularFile(atPath: custom)
         {
             return custom
         }
         for candidate in CloudflareTunnelParser.defaultBinaryPaths
-        where fileManager.isExecutableFile(atPath: candidate) {
+        where isExecutableRegularFile(atPath: candidate) {
             return candidate
         }
         let which = run(executable: "/usr/bin/which", arguments: ["cloudflared"], timeout: 2)
         let path = which.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !path.isEmpty, fileManager.isExecutableFile(atPath: path) {
+        if !path.isEmpty, isExecutableRegularFile(atPath: path) {
             return path
         }
         return nil

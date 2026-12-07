@@ -273,13 +273,24 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                 message: lang.t("No listening ports found", id: "Tidak ada port yang mendengarkan")
             )
         } else if visiblePorts.isEmpty {
-            portListEmptyState(
-                symbol: "magnifyingglass",
-                message: lang.t(
-                    "No ports match “\(searchQuery)”",
-                    id: "Tidak ada port yang cocok “\(searchQuery)”"
+            let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                portListEmptyState(
+                    symbol: "eye.slash",
+                    message: lang.t(
+                        "All listening ports are hidden system processes",
+                        id: "Semua port aktif adalah proses sistem tersembunyi"
+                    )
                 )
-            )
+            } else {
+                portListEmptyState(
+                    symbol: "magnifyingglass",
+                    message: lang.t(
+                        "No ports match “\(trimmed)”",
+                        id: "Tidak ada port yang cocok “\(trimmed)”"
+                    )
+                )
+            }
         } else {
             ScrollView(.vertical, showsIndicators: listScrolls) {
                 if isTreeView {
@@ -528,9 +539,14 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                     withAnimation(.easeOut(duration: 0.14)) { mode = .cloudflare }
                 }
             } label: {
-                Image(systemName: tunnel == nil ? "cloud" : "cloud.fill")
+                let isCopied = copiedKey == "tunnel:\(port.id)"
+                Image(systemName: isCopied ? "checkmark" : (tunnel == nil ? "cloud" : "cloud.fill"))
                     .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(tunnel == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(accent))
+                    .foregroundStyle(
+                        isCopied
+                            ? AnyShapeStyle(PortsUI.emerald)
+                            : (tunnel == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(accent))
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -661,27 +677,29 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         }
     }
 
+    @ViewBuilder
     private var shortcutButtons: some View {
-        VStack(spacing: 0) {
-            Button("") {
-                Task { await controller.refreshLocalPorts() }
-            }
-            .keyboardShortcut("r", modifiers: .command)
+        if mode == .local {
+            VStack(spacing: 0) {
+                Button("") {
+                    Task { await controller.refreshLocalPorts() }
+                }
+                .keyboardShortcut("r", modifiers: .command)
 
-            Button("") {
-                withAnimation(.easeOut(duration: 0.14)) { isTreeView.toggle() }
-            }
-            .keyboardShortcut("t", modifiers: .command)
+                Button("") {
+                    withAnimation(.easeOut(duration: 0.14)) { isTreeView.toggle() }
+                }
+                .keyboardShortcut("t", modifiers: .command)
 
-            Button("") {
-                attemptKillAll()
+                Button("") {
+                    attemptKillAll()
+                }
+                .keyboardShortcut("k", modifiers: .command)
             }
-            .keyboardShortcut("k", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
         }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .accessibilityHidden(true)
-        .disabled(mode != .local)
     }
 
     // MARK: - Cloudflare Tunnels
@@ -691,12 +709,23 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         if !controller.cloudflaredStatus.isInstalled {
             cloudflaredSetupCard
         } else {
+            let needsScroll = controller.quickTunnels.count + controller.namedTunnels.count > 4
             VStack(alignment: .leading, spacing: 9) {
                 quickTunnelLauncher
 
-                quickTunnelsSection
-
-                namedTunnelsSection
+                if needsScroll {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            quickTunnelsSection
+                            namedTunnelsSection
+                        }
+                        .padding(.trailing, 2)
+                    }
+                    .frame(height: PortsUI.listMaxHeight)
+                } else {
+                    quickTunnelsSection
+                    namedTunnelsSection
+                }
             }
         }
     }
@@ -836,6 +865,11 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
                     .onChange(of: quickPortText) { _, newValue in
                         let digits = String(newValue.filter(\.isNumber).prefix(5))
                         if digits != newValue { quickPortText = digits }
+                    }
+                    .onSubmit {
+                        guard let port = quickTunnelPortValue else { return }
+                        let scheme = activeScheme
+                        Task { await controller.startQuickTunnel(port: port, scheme: scheme) }
                     }
             }
             .padding(.horizontal, 8)
@@ -1188,52 +1222,70 @@ struct PortsPopoverCard<Controller: PortManaging>: View {
         )
     }
 
+    @ViewBuilder
     private func namedTunnelActionButton(_ tunnel: CloudflareNamedTunnel, isConnected: Bool) -> some View {
         let isStarting = controller.startingNamedTunnels.contains(tunnel.name)
 
-        return Button {
-            if isConnected {
-                controller.stopNamedTunnel(name: tunnel.name)
-            } else {
-                Task { await controller.startNamedTunnel(name: tunnel.name) }
+        if !tunnel.isManagedLocally && !tunnel.connections.isEmpty {
+            // Connected externally (e.g., remote server or daemon); Floew does not own its PID.
+            PortsStatusPill(
+                text: lang.t("Remote", id: "Remote"),
+                tint: PortsUI.emerald,
+                showsSpinner: false,
+                showsDot: true
+            )
+            .help(
+                lang.t(
+                    "Running externally on another host or daemon",
+                    id: "Berjalan eksternal di server atau daemon lain"
+                )
+            )
+        } else {
+            let isLocal = tunnel.isManagedLocally
+            Button {
+                if isLocal {
+                    controller.stopNamedTunnel(name: tunnel.name)
+                } else {
+                    Task { await controller.startNamedTunnel(name: tunnel.name) }
+                }
+            } label: {
+                Text(
+                    isLocal
+                        ? lang.t("Stop", id: "Hentikan")
+                        : lang.t("Run", id: "Jalankan")
+                )
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(isLocal ? PortsUI.coral : accent)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule()
+                        .fill(
+                            isLocal
+                                ? PortsUI.coral.opacity(0.12)
+                                : accent.opacity(0.13)
+                        )
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(
+                            isLocal
+                                ? PortsUI.coral.opacity(0.28)
+                                : accent.opacity(0.3),
+                            lineWidth: 0.75
+                        )
+                )
+                .contentShape(Capsule())
             }
-        } label: {
-            Text(
-                isConnected
-                    ? lang.t("Stop", id: "Hentikan")
-                    : lang.t("Run", id: "Jalankan")
+            .buttonStyle(.plain)
+            .disabled(isStarting)
+            .opacity(isStarting ? 0.55 : 1)
+            .help(
+                isLocal
+                    ? lang.t("Stop tunnel \(tunnel.name)", id: "Hentikan tunnel \(tunnel.name)")
+                    : lang.t("Run tunnel \(tunnel.name)", id: "Jalankan tunnel \(tunnel.name)")
             )
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(isConnected ? PortsUI.coral : accent)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3.5)
-            .background(
-                Capsule()
-                    .fill(
-                        isConnected
-                            ? PortsUI.coral.opacity(0.12)
-                            : accent.opacity(0.13)
-                    )
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        isConnected
-                            ? PortsUI.coral.opacity(0.28)
-                            : accent.opacity(0.3),
-                        lineWidth: 0.75
-                    )
-            )
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .disabled(isStarting)
-        .opacity(isStarting ? 0.55 : 1)
-        .help(
-            isConnected
-                ? lang.t("Stop tunnel \(tunnel.name)", id: "Hentikan tunnel \(tunnel.name)")
-                : lang.t("Run tunnel \(tunnel.name)", id: "Jalankan tunnel \(tunnel.name)")
-        )
     }
 
     // MARK: - Error Banner & Footer

@@ -78,10 +78,10 @@ public enum PortParser {
                 flushPending()
                 pendingAddress = value
             case "T":
-                let state = value
-                    .split(separator: "=", maxSplits: 1)
-                    .last
-                    .map(String.init) ?? value
+                // `lsof -F T` emits multiple TCP sub-fields (`TST=LISTEN`, `TQR=0`, `TQS=0`).
+                // Only `ST=` carries socket state; queue/option lines must not drop pending listeners.
+                guard value.hasPrefix("ST=") else { continue }
+                let state = String(value.dropFirst(3))
                 if state.uppercased() == "LISTEN" {
                     flushPending()
                 } else {

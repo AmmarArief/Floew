@@ -79,6 +79,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     lazy var keepAwakeController: KeepAwakeController = KeepAwakeController(settingsStore: settingsStore)
 
+    /// Local listening ports scanner and Cloudflare Tunnel lifecycle controller.
+    @MainActor
+    lazy var portManager: PortManager = PortManager(settingsStore: settingsStore)
+
     /// Launch at login controller (`SMAppService.mainApp`).
     @MainActor
     lazy var launchAtLogin: LaunchAtLoginController = LaunchAtLoginController()
@@ -98,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             settingsVM: settingsVM,
             workspaceVM: workspaceVM,
             keepAwakeController: keepAwakeController,
+            portManager: portManager,
             launchAtLogin: launchAtLogin,
             updateChecker: updateChecker,
             calendarPermissionRequester: { [weak self] in
@@ -325,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             layoutStore: layoutVM,
             settingsStore: settingsVM,
             keepAwakeController: keepAwakeController,
+            portManager: portManager,
             starPrompt: starPrompt,
             updateChecker: updateChecker,
             updateInstaller: updateInstaller
@@ -431,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         generalSettingsToken?.cancel()
         generalSettingsToken = nil
         keepAwakeController.cleanupOnTerminate()
+        portManager.cleanupOnTerminate()
         windowPositionRecorder?.stop()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()

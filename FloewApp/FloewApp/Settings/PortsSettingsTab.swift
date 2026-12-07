@@ -474,6 +474,12 @@ struct PortsSettingsTab<Controller: PortManaging>: View {
             .onChange(of: pathFieldFocused) { _, isFocused in
                 if !isFocused { commitPathDraft() }
             }
+            .onChange(of: settingsVM.ports.customCloudflaredPath) { _, newValue in
+                let incoming = newValue ?? ""
+                if !pathFieldFocused && pathDraft != incoming {
+                    pathDraft = incoming
+                }
+            }
 
             HStack(spacing: 5) {
                 Image(systemName: status.isInstalled ? "checkmark.circle.fill" : "circle.dashed")

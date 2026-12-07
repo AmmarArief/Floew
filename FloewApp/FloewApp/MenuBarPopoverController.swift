@@ -22,6 +22,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let layoutStore: LayoutStoreViewModel
     private let settingsStore: SettingsStoreViewModel
     private let keepAwakeController: KeepAwakeController
+    private let portManager: PortManager
     private let starPrompt: StarPromptTracker
     private let updateChecker: UpdateChecker
     private let updateInstaller: UpdateInstaller
@@ -67,6 +68,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         layoutStore: LayoutStoreViewModel,
         settingsStore: SettingsStoreViewModel,
         keepAwakeController: KeepAwakeController,
+        portManager: PortManager,
         starPrompt: StarPromptTracker,
         updateChecker: UpdateChecker,
         updateInstaller: UpdateInstaller
@@ -79,6 +81,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         self.layoutStore = layoutStore
         self.settingsStore = settingsStore
         self.keepAwakeController = keepAwakeController
+        self.portManager = portManager
         self.starPrompt = starPrompt
         self.updateChecker = updateChecker
         self.updateInstaller = updateInstaller
@@ -223,6 +226,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 layoutStore: layoutStore,
                 settingsStore: settingsStore,
                 keepAwakeController: keepAwakeController,
+                portManager: portManager,
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
                     self?.close()
@@ -231,6 +235,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(coordinator)
             .environmentObject(appDelegate)
             .environmentObject(keepAwakeController)
+            .environmentObject(portManager)
             .environmentObject(updateChecker)
             .environmentObject(updateInstaller)
         )

@@ -16,6 +16,7 @@ public enum CloudflareTunnelParser {
     /// first balanced JSON array that decodes is used.
     public static func parseTunnelList(_ raw: String) -> [CloudflareNamedTunnel] {
         guard !raw.isEmpty else { return [] }
+        var fallbackEmpty: [CloudflareNamedTunnel]?
         var searchStart = raw.startIndex
         while let start = raw[searchStart...].firstIndex(of: "[") {
             if let end = matchingBracket(in: raw, from: start) {
@@ -24,7 +25,7 @@ public enum CloudflareTunnelParser {
                     let data = candidate.data(using: .utf8),
                     let entries = try? JSONDecoder().decode([TunnelEntry].self, from: data)
                 {
-                    return entries.map { entry in
+                    let mapped = entries.map { entry in
                         CloudflareNamedTunnel(
                             id: entry.id,
                             name: entry.name,
@@ -32,18 +33,22 @@ public enum CloudflareTunnelParser {
                             connections: (entry.connections ?? []).map { connection in
                                 CloudflareTunnelConnection(
                                     id: connection.id,
-                                    coloName: connection.coloName,
+                                    coloName: connection.coloName ?? "",
                                     originIP: connection.originIP,
                                     isPendingReconnect: connection.isPendingReconnect ?? false
                                 )
                             }
                         )
                     }
+                    if !mapped.isEmpty {
+                        return mapped
+                    }
+                    fallbackEmpty = mapped
                 }
             }
             searchStart = raw.index(after: start)
         }
-        return []
+        return fallbackEmpty ?? []
     }
 
     /// Extracts the public `https://<slug>.trycloudflare.com` URL from a
@@ -79,13 +84,27 @@ public enum CloudflareTunnelParser {
         let name: String
         let createdAt: String?
         let connections: [ConnectionEntry]?
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case createdAt = "created_at"
+            case connections
+        }
     }
 
     private struct ConnectionEntry: Decodable {
         let id: String
-        let coloName: String
+        let coloName: String?
         let originIP: String?
         let isPendingReconnect: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case coloName = "colo_name"
+            case originIP = "origin_ip"
+            case isPendingReconnect = "is_pending_reconnect"
+        }
     }
 
     private static let quickTunnelRegex = try! NSRegularExpression(

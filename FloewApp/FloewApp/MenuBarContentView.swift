@@ -12,6 +12,7 @@ struct MenuBarContentView: View {
         case fastLaunch
         case layouts
         case awake
+        case ports
         case controls
 
         var id: String { rawValue }
@@ -21,6 +22,7 @@ struct MenuBarContentView: View {
             case .fastLaunch: return "play.square.stack.fill"
             case .layouts:    return "rectangle.split.2x2"
             case .awake:      return "sun.max.fill"
+            case .ports:      return "network"
             case .controls:   return "switch.2"
             }
         }
@@ -30,6 +32,7 @@ struct MenuBarContentView: View {
             case .fastLaunch: return lang.t("Launch", id: "Launch")
             case .layouts:    return lang.t("Layouts", id: "Layout")
             case .awake:      return lang.t("Awake", id: "Awake")
+            case .ports:      return lang.t("Ports", id: "Port")
             case .controls:   return lang.t("Controls", id: "Kontrol")
             }
         }
@@ -39,6 +42,7 @@ struct MenuBarContentView: View {
             case .fastLaunch: return lang.t("Fast Launch presets", id: "Preset Fast Launch")
             case .layouts:    return lang.t("Window Layouts", id: "Tata Letak Jendela")
             case .awake:      return lang.t("Keep Awake", id: "Keep Awake")
+            case .ports:      return lang.t("Local Ports & Cloudflare Tunnels", id: "Port Lokal & Cloudflare Tunnels")
             case .controls:   return lang.t("Quick Controls", id: "Kontrol Cepat")
             }
         }
@@ -48,6 +52,7 @@ struct MenuBarContentView: View {
             case .fastLaunch: return lang.t("FAST LAUNCH", id: "FAST LAUNCH")
             case .layouts:    return lang.t("WINDOW LAYOUTS", id: "TATA LETAK JENDELA")
             case .awake:      return lang.t("KEEP AWAKE", id: "KEEP AWAKE")
+            case .ports:      return lang.t("PORTS & TUNNELS", id: "PORT & TUNNEL")
             case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
             }
         }
@@ -64,6 +69,7 @@ struct MenuBarContentView: View {
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
     @ObservedObject var keepAwakeController: KeepAwakeController
+    @ObservedObject var portManager: PortManager
     @ObservedObject var starPrompt: StarPromptTracker
     var onClose: () -> Void = {}
 
@@ -83,7 +89,7 @@ struct MenuBarContentView: View {
                 ungrantedPanel
             }
         }
-        .frame(width: 324)
+        .frame(width: 368)
         .fixedSize(horizontal: false, vertical: true)
         .background(popoverBackdrop)
         .preferredColorScheme(settingsStore.general.appearance.swiftUIColorScheme)
@@ -149,6 +155,16 @@ struct MenuBarContentView: View {
                             appDelegate.openSettings(tab: .keepAwake)
                         }
                     )
+                case .ports:
+                    PortsPopoverCard(
+                        controller: portManager,
+                        config: portsBinding,
+                        language: lang,
+                        onOpenSettings: {
+                            closePanel()
+                            appDelegate.openSettings(tab: .ports)
+                        }
+                    )
                 case .controls:   controlsCard
                 }
             }
@@ -187,7 +203,9 @@ struct MenuBarContentView: View {
                     isSelected: selectedTab == tab,
                     activeDotColor: tab == .awake && keepAwakeController.isActive
                         ? settingsStore.keepAwake.activeIconColor.swiftUIColor
-                        : nil,
+                        : (tab == .ports && portManager.activeTunnelCount > 0
+                            ? Color(red: 0.20, green: 0.80, blue: 0.48)
+                            : nil),
                     namespace: tabIndicatorNS
                 ) {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -1113,6 +1131,13 @@ struct MenuBarContentView: View {
         Binding(
             get: { settingsStore.keepAwake },
             set: { settingsStore.setKeepAwake($0) }
+        )
+    }
+
+    private var portsBinding: Binding<PortsConfig> {
+        Binding(
+            get: { settingsStore.ports },
+            set: { settingsStore.setPorts($0) }
         )
     }
 

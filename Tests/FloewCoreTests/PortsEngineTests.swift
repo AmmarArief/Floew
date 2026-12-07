@@ -73,14 +73,17 @@ final class PortsEngineTests: XCTestCase {
         u501
         nnot-a-socket
         n*:99999
-        TST=ESTABLISHED
         TST=LISTEN
+        n*:4000
+        TST=ESTABLISHED
         pgarbage
 
         p88
         cpython
         u501
         n0.0.0.0:65535
+        TQR=0
+        TQS=0
         TST=LISTEN
         """
 
@@ -213,8 +216,8 @@ final class PortsEngineTests: XCTestCase {
     func testParsesTunnelListWithTrailingWarningJSON() {
         let raw = """
         2026-12-07T10:00:00Z INF Listing tunnels
-        [{"id":"a1","name":"alpha","createdAt":"2026-01-02T03:04:05Z","connections":[{"id":"c1","coloName":"sin01","originIP":"1.2.3.4","isPendingReconnect":false}]},{"id":"b2","name":"beta","connections":[]}]
-        {"level":"warn","message":"failed to read tunnel credentials"}
+        [{"id":"a1","name":"alpha","created_at":"2026-01-02T03:04:05Z","connections":[{"id":"c1","colo_name":"sin01","origin_ip":"1.2.3.4","is_pending_reconnect":false}]},{"id":"b2","name":"beta","connections":[]}]
+        {"level":"warn","message":"Your version 2026.10.3 is outdated"}
         """
 
         let tunnels = CloudflareTunnelParser.parseTunnelList(raw)
@@ -230,15 +233,16 @@ final class PortsEngineTests: XCTestCase {
         XCTAssertFalse(tunnels[1].isConnected)
     }
 
-    func testParsesTunnelListWithLeadingWarningAndBracketsInsideMessage() {
+    func testParsesTunnelListSkippingLeadingEmptyArrayInLogLine() {
         let raw = """
-        {"level":"warn","message":"config [broken] ignored"}
-        [{"id":"x1","name":"edge","connections":[]}]
+        {"level":"warn","tags":[],"message":"config [broken] ignored"}
+        [{"id":"x1","name":"edge","created_at":"2026-10-31T21:35:43Z","connections":[{"id":"c9","colo_name":"sin23","is_pending_reconnect":false}]}]
         """
 
         let tunnels = CloudflareTunnelParser.parseTunnelList(raw)
 
         XCTAssertEqual(tunnels.map(\.name), ["edge"])
+        XCTAssertEqual(tunnels.first?.connections.first?.coloName, "sin23")
     }
 
     func testParsesEmptyTunnelArrayWithWarning() {
