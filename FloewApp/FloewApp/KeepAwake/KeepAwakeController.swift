@@ -67,6 +67,30 @@ final class KeepAwakeController: KeepAwakeManaging {
     }
 
     deinit {
+        // `cleanupOnTerminate()` is the normal path, but it only runs from
+        // `applicationWillTerminate`. Anything that drops the controller
+        // without going through it (a preview, a future re-created
+        // controller) would otherwise leave three repeating timers firing on
+        // the main run loop and every NotificationCenter token registered
+        // forever, since the center retains observer tokens independently of
+        // the closures' weak captures.
+        countdownTimer?.invalidate()
+        powerPollTimer?.invalidate()
+        pointerNudgeTimer?.invalidate()
+
+        for token in defaultCenterObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        for token in workspaceObservers {
+            workspaceCenter.removeObserver(token)
+        }
+        let distributedCenter = DistributedNotificationCenter.default()
+        for token in distributedObservers {
+            distributedCenter.removeObserver(token)
+        }
+        settingsToken?.cancel()
+
         if let source = powerSourceRunLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
@@ -465,13 +489,19 @@ final class KeepAwakeController: KeepAwakeManaging {
         powerSourceRunLoopSource = nil
     }
 
-    /// Battery percentage is the only environment value that changes without a
-    /// notification, so it is polled — fast only while a low-battery cutoff is
-    /// armed on a running session, slowly otherwise (a 60 s heartbeat keeps the
-    /// battery reading in the popover/settings UI fresh). Plug/unplug and
-    /// capacity events arrive through `powerSourceRunLoopSource` instead.
+    /// Battery percentage is the only environment value that may change without
+    /// a run-loop notification, so it is polled only while Keep Awake is active
+    /// (fast while a low-battery cutoff is armed). Plug/unplug and capacity
+    /// events always arrive via `powerSourceRunLoopSource`, and UI opens call
+    /// `refreshEnvironment()`.
     private func syncPowerPollTimer() {
-        let needsFastBatteryWatch = state.isActive && settingsStore.keepAwake.lowBatteryCutoffPercent != nil
+        guard state.isActive else {
+            powerPollTimer?.invalidate()
+            powerPollTimer = nil
+            powerPollInterval = 0
+            return
+        }
+        let needsFastBatteryWatch = settingsStore.keepAwake.lowBatteryCutoffPercent != nil
         let desiredInterval: TimeInterval = needsFastBatteryWatch ? 15 : 60
         if powerPollTimer != nil, powerPollInterval == desiredInterval { return }
 

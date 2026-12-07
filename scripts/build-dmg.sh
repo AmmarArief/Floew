@@ -193,7 +193,7 @@ else
     codesign --force --sign "-" "$DIST_DIR/$DMG_NAME"
 fi
 
-rm -rf "$STAGE_DIR"
+rm -rf "$STAGE_DIR" "$BUILD_DIR"
 
 echo
 echo "==> Done."

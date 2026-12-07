@@ -8,50 +8,7 @@ struct MenuBarContentView: View {
     /// High-contrast cobalt accent for solid active pills (keeps WCAG AA >5.5:1 with white text).
     fileprivate static let activePillBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
-    private enum MenuTab: String, CaseIterable, Identifiable {
-        case fastLaunch
-        case layouts
-        case awake
-        case controls
-
-        var id: String { rawValue }
-
-        var icon: String {
-            switch self {
-            case .fastLaunch: return "play.square.stack.fill"
-            case .layouts:    return "rectangle.split.2x2"
-            case .awake:      return "sun.max.fill"
-            case .controls:   return "switch.2"
-            }
-        }
-
-        func label(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("Launch", id: "Launch")
-            case .layouts:    return lang.t("Layouts", id: "Layout")
-            case .awake:      return lang.t("Awake", id: "Awake")
-            case .controls:   return lang.t("Controls", id: "Kontrol")
-            }
-        }
-
-        func tooltip(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("Fast Launch presets", id: "Preset Fast Launch")
-            case .layouts:    return lang.t("Window Layouts", id: "Tata Letak Jendela")
-            case .awake:      return lang.t("Keep Awake", id: "Keep Awake")
-            case .controls:   return lang.t("Quick Controls", id: "Kontrol Cepat")
-            }
-        }
-
-        func sectionTitle(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("FAST LAUNCH", id: "FAST LAUNCH")
-            case .layouts:    return lang.t("WINDOW LAYOUTS", id: "TATA LETAK JENDELA")
-            case .awake:      return lang.t("KEEP AWAKE", id: "KEEP AWAKE")
-            case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
-            }
-        }
-    }
+    fileprivate typealias MenuTab = MenuBarFeatureTab
 
     // Observe stores & coordinator directly rather than via @EnvironmentObject.
     // MenuBarExtra's window content does not reliably re-subscribe to @Published
@@ -64,14 +21,78 @@ struct MenuBarContentView: View {
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
     @ObservedObject var keepAwakeController: KeepAwakeController
+    @ObservedObject var soundStudioController: SoundStudioController
+    @ObservedObject var portManager: PortManager
     @ObservedObject var starPrompt: StarPromptTracker
-    var onClose: () -> Void = {}
+    var onClose: () -> Void
+    var onPreferredHeightChange: (CGFloat) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var selectedTab: MenuTab = .fastLaunch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedTab: MenuTab
+    @State private var hoveredTab: MenuTab?
+    @State private var tabTransitionDirection: Double = 1
+    @State private var tabHeights: [MenuTab: CGFloat] = [:]
     @State private var inspectedPresetID: UUID?
+    @State private var expandedAppLists: Set<UUID> = []
     @State private var showLayoutOptions: Bool = false
     @Namespace private var tabIndicatorNS
+    @Namespace private var tabHoverNS
+
+    init(
+        coordinator: Coordinator,
+        updateChecker: UpdateChecker,
+        updateInstaller: UpdateInstaller,
+        workspaceStore: WorkspaceStoreViewModel,
+        layoutStore: LayoutStoreViewModel,
+        settingsStore: SettingsStoreViewModel,
+        keepAwakeController: KeepAwakeController,
+        soundStudioController: SoundStudioController,
+        portManager: PortManager,
+        starPrompt: StarPromptTracker,
+        onClose: @escaping () -> Void = {},
+        onPreferredHeightChange: @escaping (CGFloat) -> Void = { _ in }
+    ) {
+        self.coordinator = coordinator
+        self.updateChecker = updateChecker
+        self.updateInstaller = updateInstaller
+        self.workspaceStore = workspaceStore
+        self.layoutStore = layoutStore
+        self.settingsStore = settingsStore
+        self.keepAwakeController = keepAwakeController
+        self.soundStudioController = soundStudioController
+        self.portManager = portManager
+        self.starPrompt = starPrompt
+        self.onClose = onClose
+        self.onPreferredHeightChange = onPreferredHeightChange
+        self._selectedTab = State(initialValue: settingsStore.menuBar.visibleTabs.first ?? .fastLaunch)
+    }
+
+    private var visibleTabs: [MenuTab] {
+        settingsStore.menuBar.visibleTabs
+    }
+
+    private static let maxTabStageHeight: CGFloat = 560
+
+    private var activeTabStageHeight: CGFloat {
+        min(Self.maxTabStageHeight, max(120, tabHeights[selectedTab] ?? 360))
+    }
+
+    private var tabSpring: Animation {
+        reduceMotion
+            ? .easeOut(duration: 0.14)
+            : .spring(response: 0.34, dampingFraction: 0.86, blendDuration: 0.08)
+    }
+
+    private var hoverSpring: Animation {
+        reduceMotion
+            ? .easeOut(duration: 0.10)
+            : .spring(response: 0.24, dampingFraction: 0.84, blendDuration: 0.06)
+    }
+
+    private var selectedTabIndex: Int {
+        visibleTabs.firstIndex(of: selectedTab) ?? 0
+    }
 
     private var lang: AppLanguage { settingsStore.language }
 
@@ -83,8 +104,17 @@ struct MenuBarContentView: View {
                 ungrantedPanel
             }
         }
-        .frame(width: 324)
+        .frame(width: 328)
         .fixedSize(horizontal: false, vertical: true)
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: PopoverTotalHeightKey.self, value: geo.size.height)
+            }
+        )
+        .onPreferenceChange(PopoverTotalHeightKey.self) { height in
+            guard height > 0 else { return }
+            onPreferredHeightChange(height)
+        }
         .background(popoverBackdrop)
         .preferredColorScheme(settingsStore.general.appearance.swiftUIColorScheme)
         .onExitCommand { closePanel() }
@@ -134,28 +164,144 @@ struct MenuBarContentView: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 2)
                 .padding(.top, 1)
+                .id("section-title-\(selectedTab.rawValue)")
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .opacity.combined(with: .offset(x: tabTransitionDirection * 8))
+                )
 
-            Group {
-                switch selectedTab {
-                case .fastLaunch: fastLaunchCard
-                case .layouts:    layoutsCard
-                case .awake:
-                    KeepAwakePopoverCard(
-                        controller: keepAwakeController,
-                        config: keepAwakeBinding,
-                        language: lang,
-                        onOpenSettings: {
-                            closePanel()
-                            appDelegate.openSettings(tab: .keepAwake)
-                        }
-                    )
-                case .controls:   controlsCard
+            // GPU-composited horizontal carousel that hugs each tab's exact natural
+            // height (zero empty space) while sliding smoothly in lockstep with NSPopover.
+            GeometryReader { geo in
+                let pageWidth = geo.size.width
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(visibleTabs) { tab in
+                        tabView(for: tab, width: pageWidth)
+                    }
+                }
+                .offset(x: -CGFloat(selectedTabIndex) * pageWidth)
+                .animation(reduceMotion ? nil : tabSpring, value: selectedTab)
+                .animation(reduceMotion ? nil : tabSpring, value: visibleTabs)
+            }
+            .frame(height: activeTabStageHeight)
+            .clipped()
+            .onPreferenceChange(TabHeightsPreferenceKey.self) { heights in
+                if heights != tabHeights {
+                    tabHeights = heights
                 }
             }
+            .onChange(of: visibleTabs) { _, tabs in
+                if !tabs.contains(selectedTab) {
+                    selectedTab = tabs.first ?? .fastLaunch
+                }
+            }
+            .animation(reduceMotion ? nil : tabSpring, value: activeTabStageHeight)
 
             bottomActionBar
         }
         .padding(11)
+    }
+
+    @ViewBuilder
+    private func tabView(for tab: MenuTab, width: CGFloat) -> some View {
+        switch tab {
+        case .fastLaunch:
+            tabPage(tab: .fastLaunch, width: width) {
+                fastLaunchCard
+            }
+        case .layouts:
+            tabPage(tab: .layouts, width: width) {
+                layoutsCard
+            }
+        case .awake:
+            tabPage(tab: .awake, width: width) {
+                KeepAwakePopoverCard(
+                    controller: keepAwakeController,
+                    config: keepAwakeBinding,
+                    language: lang,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .keepAwake)
+                    }
+                )
+            }
+        case .sound:
+            tabPage(tab: .sound, width: width) {
+                SoundPopoverCard(
+                    controller: soundStudioController,
+                    config: soundBinding,
+                    language: lang,
+                    isVisibleTab: selectedTab == .sound,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .sound)
+                    }
+                )
+            }
+        case .ports:
+            tabPage(tab: .ports, width: width) {
+                PortsPopoverCard(
+                    controller: portManager,
+                    config: portsBinding,
+                    language: lang,
+                    isVisibleTab: selectedTab == .ports,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .ports)
+                    }
+                )
+            }
+        case .controls:
+            tabPage(tab: .controls, width: width) {
+                controlsCard
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tabPage<Content: View>(
+        tab: MenuTab,
+        width: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isActive = selectedTab == tab
+        let measured = tabHeights[tab] ?? 0
+        let needsScroll = measured > Self.maxTabStageHeight
+        Group {
+            if needsScroll {
+                ScrollView(.vertical, showsIndicators: false) {
+                    content()
+                        .frame(width: width, alignment: .topLeading)
+                        .background(
+                            GeometryReader { inner in
+                                Color.clear.preference(
+                                    key: TabHeightsPreferenceKey.self,
+                                    value: [tab: inner.size.height]
+                                )
+                            }
+                        )
+                }
+                .frame(width: width, height: Self.maxTabStageHeight, alignment: .top)
+            } else {
+                content()
+                    .frame(width: width, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(
+                        GeometryReader { inner in
+                            Color.clear.preference(
+                                key: TabHeightsPreferenceKey.self,
+                                value: [tab: inner.size.height]
+                            )
+                        }
+                    )
+            }
+        }
+        .frame(width: width, alignment: .top)
+        .compositingGroup()
+        .opacity(isActive ? 1.0 : (reduceMotion ? 0.0 : 0.20))
+        .scaleEffect(isActive || reduceMotion ? 1.0 : 0.975, anchor: .top)
+        .allowsHitTesting(isActive)
     }
 
     // MARK: - Brand Header & Segmented Tab Bar
@@ -170,6 +316,7 @@ struct MenuBarContentView: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 36, height: 25)
                 .foregroundStyle(.primary)
+                .opacity(hoveredTab == nil ? 1.0 : 0.14)
                 .accessibilityLabel("Floew")
             Spacer()
         }
@@ -178,19 +325,36 @@ struct MenuBarContentView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 3) {
-            ForEach(MenuTab.allCases) { tab in
+        let allTabs = visibleTabs
+        return HStack(spacing: 3) {
+            ForEach(Array(allTabs.enumerated()), id: \.element.id) { index, tab in
+                let align: Alignment = allTabs.count == 1
+                    ? .center
+                    : (index == 0 ? .leading : (index == allTabs.count - 1 ? .trailing : .center))
                 TabBarSegmentButton(
-                    systemName: tab.icon,
-                    label: tab.label(in: lang),
-                    tooltip: tab.tooltip(in: lang),
+                    systemName: tab.symbolName,
+                    label: tab.shortLabel(in: lang),
+                    tooltip: tab.title(in: lang),
+                    tooltipAlignment: align,
                     isSelected: selectedTab == tab,
-                    activeDotColor: tab == .awake && keepAwakeController.isActive
-                        ? settingsStore.keepAwake.activeIconColor.swiftUIColor
-                        : nil,
-                    namespace: tabIndicatorNS
+                    isHovered: hoveredTab == tab,
+                    activeDotColor: activeDotColor(for: tab),
+                    namespace: tabIndicatorNS,
+                    hoverNamespace: tabHoverNS,
+                    onHoverChanged: { isOver in
+                        withAnimation(hoverSpring) {
+                            if isOver {
+                                hoveredTab = tab
+                            } else if hoveredTab == tab {
+                                hoveredTab = nil
+                            }
+                        }
+                    }
                 ) {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    guard tab != selectedTab else { return }
+                    let oldIndex = allTabs.firstIndex(of: selectedTab) ?? 0
+                    tabTransitionDirection = index >= oldIndex ? 1 : -1
+                    withAnimation(tabSpring) {
                         selectedTab = tab
                     }
                 }
@@ -205,6 +369,22 @@ struct MenuBarContentView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
         )
+        .zIndex(20)
+    }
+
+    private func activeDotColor(for tab: MenuTab) -> Color? {
+        switch tab {
+        case .awake where keepAwakeController.isActive:
+            return settingsStore.keepAwake.activeIconColor.swiftUIColor
+        case .sound where soundStudioController.hasActiveAudioActivity:
+            return soundStudioController.soloedBundleID != nil
+                ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                : Self.activePillBlue
+        case .ports where portManager.activeTunnelCount > 0:
+            return Color(red: 0.20, green: 0.80, blue: 0.48)
+        default:
+            return nil
+        }
     }
 
     // MARK: - Tab 1 (Default): FastLaunch
@@ -261,12 +441,13 @@ struct MenuBarContentView: View {
                     .padding(.vertical, 10)
                 } else {
                     let presets = sortedPresets
+                    let runningIDs = AppBundleResolver.runningBundleIDs()
                     let presetList = VStack(spacing: 6) {
                         ForEach(presets) { preset in
                             let isInspected = focusedPreset?.id == preset.id
                             let isRunningPreset = workspaceStore.activeWorkspaceID == preset.id
                             let layout = layoutStore.layouts.first(where: { $0.id == preset.layoutID })
-                            let apps = AppBundleResolver.resolvedApps(for: preset)
+                            let apps = AppBundleResolver.resolvedApps(for: preset, runningIDs: runningIDs)
                             FastLaunchPresetRow(
                                 preset: preset,
                                 layoutName: layout?.name,
@@ -304,7 +485,7 @@ struct MenuBarContentView: View {
                     }
 
                     if let preset = focusedPreset {
-                        let apps = AppBundleResolver.resolvedApps(for: preset)
+                        let apps = AppBundleResolver.resolvedApps(for: preset, runningIDs: runningIDs)
                         CardDivider()
                         launchAppsSection(for: preset, apps: apps)
                     }
@@ -377,22 +558,64 @@ struct MenuBarContentView: View {
                         .foregroundStyle(.tertiary)
                         .padding(.vertical, 2)
                 } else {
+                    let maxCollapsed = 5
+                    let isExpanded = expandedAppLists.contains(preset.id)
+                    let hiddenCount = max(0, apps.count - maxCollapsed)
+                    let displayedApps = (isExpanded || hiddenCount == 0) ? apps : Array(apps.prefix(maxCollapsed))
+
                     let appRows = VStack(spacing: 2) {
-                        ForEach(apps) { app in
+                        ForEach(displayedApps) { app in
                             InstalledAppLaunchRow(app: app) {
                                 launchSingleApp(bundleID: app.bundleID)
                             }
                         }
                     }
 
-                    if apps.count > 5 {
+                    if isExpanded && apps.count > 9 {
                         ScrollView(.vertical, showsIndicators: true) {
                             appRows
                                 .padding(.trailing, 2)
                         }
-                        .frame(height: 145)
+                        .frame(height: 224)
                     } else {
                         appRows
+                    }
+
+                    if hiddenCount > 0 {
+                        Button {
+                            withAnimation(tabSpring) {
+                                if isExpanded {
+                                    expandedAppLists.remove(preset.id)
+                                } else {
+                                    expandedAppLists.insert(preset.id)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(
+                                    isExpanded
+                                        ? lang.t("Show less", id: "Tampilkan lebih sedikit")
+                                        : lang.t("Show \(hiddenCount) more", id: "Tampilkan \(hiddenCount) lainnya")
+                                )
+                                .font(.system(size: 10.5, weight: .semibold))
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 8.5, weight: .bold))
+                            }
+                            .foregroundStyle(Self.activePillBlue)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Self.activePillBlue.opacity(0.10))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(Self.activePillBlue.opacity(0.20), lineWidth: 0.75)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
                     }
                 }
             }
@@ -1116,6 +1339,20 @@ struct MenuBarContentView: View {
         )
     }
 
+    private var portsBinding: Binding<PortsConfig> {
+        Binding(
+            get: { settingsStore.ports },
+            set: { settingsStore.setPorts($0) }
+        )
+    }
+
+    private var soundBinding: Binding<SoundConfig> {
+        Binding(
+            get: { settingsStore.sound },
+            set: { settingsStore.setSound($0) }
+        )
+    }
+
     private func closePanel() {
         onClose()
     }
@@ -1147,8 +1384,49 @@ private struct ResolvedAppInfo: Identifiable {
 }
 
 private enum AppBundleResolver {
+    private struct CachedMetadata {
+        let name: String
+        let icon: NSImage?
+    }
+
+    /// Cached per-bundle display name & app icon so tab transitions never block
+    /// the main thread on repeated `NSWorkspace.icon(forFile:)` disk reads.
+    /// `NSCache` bounds the memory (full-size app icons are expensive) and drops
+    /// entries under pressure instead of growing for every bundle ID ever seen.
+    /// Icons are re-rendered at the row's 17 pt size so the cache never holds a
+    /// 512 px bitmap for a 17 px tile.
+    @MainActor private static let metadataCache: NSCache<NSString, MetadataBox> = {
+        let cache = NSCache<NSString, MetadataBox>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    /// `NSCache` needs a class payload; this box keeps the cache `@MainActor`-safe.
+    private final class MetadataBox {
+        let metadata: CachedMetadata
+
+        init(_ metadata: CachedMetadata) {
+            self.metadata = metadata
+        }
+    }
+
+    /// Snapshot of bundle IDs with a running app. `NSWorkspace.runningApplications`
+    /// copies and filters every process on the system, and the Fast Launch rows
+    /// re-evaluate on each 1 Hz Keep Awake countdown tick, so the snapshot is
+    /// taken once per render pass instead of once per preset row.
+    @MainActor
+    static func runningBundleIDs() -> Set<String> {
+        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
+
     @MainActor
     static func resolvedApps(for preset: Workspace) -> [ResolvedAppInfo] {
+        resolvedApps(for: preset, runningIDs: runningBundleIDs())
+    }
+
+    @MainActor
+    static func resolvedApps(for preset: Workspace, runningIDs: Set<String>) -> [ResolvedAppInfo] {
         // Preserve configured order while deduplicating pinnedApps + appsToLaunch.
         var seen = Set<String>()
         var orderedIDs: [String] = []
@@ -1158,31 +1436,47 @@ private enum AppBundleResolver {
             }
         }
 
-        let runningIDs = Set(
-            NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
-        )
-
         return orderedIDs.map { id in
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            let key = id as NSString
+            let meta: CachedMetadata
+            if let cached = metadataCache.object(forKey: key)?.metadata {
+                meta = cached
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                 let rawName = FileManager.default.displayName(atPath: url.path)
                 let cleanName = rawName.hasSuffix(".app")
                     ? String(rawName.dropLast(4))
                     : rawName
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
-                return ResolvedAppInfo(
-                    bundleID: id,
-                    name: cleanName,
-                    icon: icon,
-                    isRunning: runningIDs.contains(id)
-                )
+                let icon = Self.rowSizedIcon(forFile: url.path)
+                meta = CachedMetadata(name: cleanName, icon: icon)
+                // Cost is dominated by the bitmap, so charge the rendered icon.
+                let cost = icon.map { Int($0.size.width * $0.size.height * 4) } ?? 512
+                metadataCache.setObject(MetadataBox(meta), forKey: key, cost: cost)
+            } else {
+                meta = CachedMetadata(name: id.components(separatedBy: ".").last ?? id, icon: nil)
+                metadataCache.setObject(MetadataBox(meta), forKey: key, cost: 512)
             }
             return ResolvedAppInfo(
                 bundleID: id,
-                name: id.components(separatedBy: ".").last ?? id,
-                icon: nil,
+                name: meta.name,
+                icon: meta.icon,
                 isRunning: runningIDs.contains(id)
             )
         }
+    }
+
+    /// Rasterizes an app icon once at the size the launch rows draw it (17 pt),
+    /// keeping Retina crispness without retaining the full-size icon artwork.
+    @MainActor
+    private static func rowSizedIcon(forFile path: String) -> NSImage? {
+        let source = NSWorkspace.shared.icon(forFile: path)
+        let side: CGFloat = 17
+        let target = NSSize(width: side, height: side)
+        guard source.size != target else { return source }
+        let resized = NSImage(size: target, flipped: false) { rect in
+            source.draw(in: rect, from: .zero, operation: .copy, fraction: 1.0)
+            return true
+        }
+        return resized
     }
 }
 
@@ -1225,66 +1519,126 @@ private struct TabBarSegmentButton: View {
     let systemName: String
     let label: String
     let tooltip: String
+    var tooltipAlignment: Alignment = .center
     let isSelected: Bool
+    let isHovered: Bool
     var activeDotColor: Color? = nil
     let namespace: Namespace.ID
+    let hoverNamespace: Namespace.ID
+    let onHoverChanged: (Bool) -> Void
     let action: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
             ZStack {
+                if isHovered && !isSelected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.primary.opacity(0.085))
+                        .matchedGeometryEffect(id: "hoverTab", in: hoverNamespace)
+                }
+
                 if isSelected {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(
                             colorScheme == .light
                                 ? Color.white
-                                : MenuBarContentView.activePillBlue.opacity(0.24)
+                                : MenuBarContentView.activePillBlue.opacity(0.26)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(
+                                    colorScheme == .light
+                                        ? Color.black.opacity(0.06)
+                                        : MenuBarContentView.activePillBlue.opacity(0.35),
+                                    lineWidth: 0.75
+                                )
                         )
                         .shadow(
-                            color: colorScheme == .light ? Color.black.opacity(0.08) : Color.clear,
-                            radius: 3,
+                            color: colorScheme == .light
+                                ? Color.black.opacity(0.09)
+                                : MenuBarContentView.activePillBlue.opacity(0.18),
+                            radius: colorScheme == .light ? 3.5 : 5,
                             y: 1
                         )
                         .matchedGeometryEffect(id: "activeTab", in: namespace)
-                } else if hovering {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(0.07))
                 }
 
-                HStack(spacing: 4) {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: systemName)
-                            .font(.system(size: 10.5, weight: .semibold))
-                        if let dotColor = activeDotColor {
-                            Circle()
-                                .fill(dotColor)
-                                .frame(width: 5, height: 5)
-                                .offset(x: 2.5, y: -1.5)
-                        }
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .symbolEffect(.bounce.up.byLayer, options: .speed(1.3), value: isSelected && !reduceMotion)
+                    if let dotColor = activeDotColor {
+                        Circle()
+                            .fill(dotColor)
+                            .frame(width: 5.5, height: 5.5)
+                            .offset(x: 3.5, y: -2)
                     }
-                    Text(label)
-                        .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
-                        .lineLimit(1)
                 }
+                .scaleEffect(isSelected ? 1.07 : (isHovered ? 1.05 : 1.0))
                 .foregroundStyle(
                     isSelected
                         ? (colorScheme == .light
                             ? MenuBarContentView.activePillBlue
-                            : Color(red: 0.36, green: 0.66, blue: 1.0))
-                        : Color.primary.opacity(0.68)
+                            : Color(red: 0.38, green: 0.68, blue: 1.0))
+                        : Color.primary.opacity(isHovered ? 0.94 : 0.66)
                 )
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 27)
+            .frame(height: 30)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .help(tooltip)
+        .buttonStyle(TactileTabButtonStyle())
         .accessibilityLabel(tooltip)
-        .onHover { hovering = $0 }
+        .overlay(alignment: tooltipAlignment) {
+            if isHovered {
+                Text(label)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(colorScheme == .light ? Color.primary : Color.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8.5)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(
+                                colorScheme == .light
+                                    ? Color.white
+                                    : Color(red: 0.16, green: 0.18, blue: 0.24)
+                            )
+                            .shadow(
+                                color: Color.black.opacity(colorScheme == .light ? 0.14 : 0.44),
+                                radius: 7,
+                                y: 2
+                            )
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .stroke(
+                                colorScheme == .light
+                                    ? Color.black.opacity(0.10)
+                                    : Color.white.opacity(0.16),
+                                lineWidth: 0.75
+                            )
+                    )
+                    .matchedGeometryEffect(id: "hoverLabel", in: hoverNamespace)
+                    .offset(y: -28)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
+            }
+        }
+        .zIndex(isHovered ? 30 : (isSelected ? 10 : 0))
+        .onHover { onHoverChanged($0) }
+    }
+}
+
+private struct TactileTabButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .animation(.spring(response: 0.20, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 
@@ -1293,10 +1647,18 @@ private struct PresetLogoBadge: View {
     let iconName: String
     let isSelected: Bool
 
+    /// `NSImage(systemSymbolName:)` builds a symbol image just to answer "does
+    /// this name exist?" and it ran on every preset row of every render. Memoize
+    /// the answer per symbol name; the set of preset icons is tiny and stable.
+    @MainActor private static var knownSymbols: [String: Bool] = [:]
+
     private var safeSymbol: String {
-        NSImage(systemSymbolName: iconName, accessibilityDescription: nil) != nil
-            ? iconName
-            : "bolt.fill"
+        if let known = Self.knownSymbols[iconName] {
+            return known ? iconName : "bolt.fill"
+        }
+        let exists = NSImage(systemSymbolName: iconName, accessibilityDescription: nil) != nil
+        Self.knownSymbols[iconName] = exists
+        return exists ? iconName : "bolt.fill"
     }
 
     var body: some View {
@@ -1837,5 +2199,23 @@ private struct FooterPillButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+private struct TabHeightsPreferenceKey: PreferenceKey {
+    static let defaultValue: [MenuBarContentView.MenuTab: CGFloat] = [:]
+    static func reduce(
+        value: inout [MenuBarContentView.MenuTab: CGFloat],
+        nextValue: () -> [MenuBarContentView.MenuTab: CGFloat]
+    ) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+private struct PopoverTotalHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
     }
 }

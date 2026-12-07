@@ -26,6 +26,12 @@ public final class SettingsStore {
     public private(set) var keepAwake: KeepAwakeConfig
     /// General preferences (appearance, translucency, and global quick shortcuts).
     public private(set) var general: GeneralConfig
+    /// Ports & Cloudflare Tunnels preferences.
+    public private(set) var ports: PortsConfig
+    /// Menu bar tab ordering, visibility, and icon customization.
+    public private(set) var menuBar: MenuBarConfig
+    /// Sound Studio mixer preferences.
+    public private(set) var sound: SoundConfig
     private let fileURL: URL
     private var observers: [UUID: () -> Void] = [:]
 
@@ -43,6 +49,9 @@ public final class SettingsStore {
             self.language = decoded.language
             self.keepAwake = decoded.keepAwake
             self.general = decoded.general
+            self.ports = decoded.ports
+            self.menuBar = decoded.menuBar
+            self.sound = decoded.sound
             if decoded.needsRewrite { try persist() }
         } else {
             self.animation = .default
@@ -52,50 +61,71 @@ public final class SettingsStore {
             self.language = .default
             self.keepAwake = .default
             self.general = .default
+            self.ports = .default
+            self.menuBar = .default
+            self.sound = .default
             try persist()
         }
     }
 
     public func setAnimation(_ config: AnimationConfig) throws {
+        try write(storedFile(animation: config))
         animation = config
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setDragSwap(_ config: DragSwapConfig) throws {
+        try write(storedFile(dragSwap: config))
         dragSwap = config
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setDiagnosticsEnabled(_ value: Bool) throws {
+        try write(storedFile(diagnosticsEnabled: value))
         diagnosticsEnabled = value
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setDockReserveAllDisplays(_ value: Bool) throws {
+        try write(storedFile(dockReserveAllDisplays: value))
         dockReserveAllDisplays = value
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setLanguage(_ value: AppLanguage) throws {
+        try write(storedFile(language: value))
         language = value
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setKeepAwake(_ config: KeepAwakeConfig) throws {
+        try write(storedFile(keepAwake: config))
         keepAwake = config
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
     }
 
     public func setGeneral(_ config: GeneralConfig) throws {
+        try write(storedFile(general: config))
         general = config
-        try persist()
-        for h in observers.values { h() }
+        notifyObservers()
+    }
+
+    public func setPorts(_ config: PortsConfig) throws {
+        try write(storedFile(ports: config))
+        ports = config
+        notifyObservers()
+    }
+
+    public func setMenuBar(_ config: MenuBarConfig) throws {
+        try write(storedFile(menuBar: config))
+        menuBar = config
+        notifyObservers()
+    }
+
+    public func setSound(_ config: SoundConfig) throws {
+        try write(storedFile(sound: config))
+        sound = config
+        notifyObservers()
     }
 
     public func onChange(_ handler: @escaping () -> Void) -> Cancellable {
@@ -104,17 +134,45 @@ public final class SettingsStore {
         return Cancellable { [weak self] in self?.observers[token] = nil }
     }
 
-    private func persist() throws {
-        let file = StoredFile(
+    private func notifyObservers() {
+        for h in observers.values { h() }
+    }
+
+    /// The file that would be written if `persist()` ran right now, with the
+    /// given field overridden. Setters build it *before* mutating any stored
+    /// property so a failed write leaves the store untouched.
+    private func storedFile(
+        animation: AnimationConfig? = nil,
+        dragSwap: DragSwapConfig? = nil,
+        diagnosticsEnabled: Bool? = nil,
+        dockReserveAllDisplays: Bool? = nil,
+        language: AppLanguage? = nil,
+        keepAwake: KeepAwakeConfig? = nil,
+        general: GeneralConfig? = nil,
+        ports: PortsConfig? = nil,
+        menuBar: MenuBarConfig? = nil,
+        sound: SoundConfig? = nil
+    ) -> StoredFile {
+        StoredFile(
             version: Self.currentVersion,
-            animation: animation,
-            dragSwap: dragSwap,
-            diagnosticsEnabled: diagnosticsEnabled,
-            dockReserveAllDisplays: dockReserveAllDisplays,
-            language: language,
-            keepAwake: keepAwake,
-            general: general
+            animation: animation ?? self.animation,
+            dragSwap: dragSwap ?? self.dragSwap,
+            diagnosticsEnabled: diagnosticsEnabled ?? self.diagnosticsEnabled,
+            dockReserveAllDisplays: dockReserveAllDisplays ?? self.dockReserveAllDisplays,
+            language: language ?? self.language,
+            keepAwake: keepAwake ?? self.keepAwake,
+            general: general ?? self.general,
+            ports: ports ?? self.ports,
+            menuBar: menuBar ?? self.menuBar,
+            sound: sound ?? self.sound
         )
+    }
+
+    private func persist() throws {
+        try write(storedFile())
+    }
+
+    private func write(_ file: StoredFile) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(file)
@@ -138,6 +196,9 @@ public final class SettingsStore {
                            language: v5.language ?? .default,
                            keepAwake: v5.keepAwake ?? .default,
                            general: v5.general ?? .default,
+                           ports: v5.ports ?? .default,
+                           menuBar: v5.menuBar ?? .default,
+                           sound: v5.sound ?? .default,
                            needsRewrite: false)
         case 4:
             let v4 = try JSONDecoder().decode(StoredFile.self, from: data)
@@ -151,6 +212,9 @@ public final class SettingsStore {
                            language: v4.language ?? .default,
                            keepAwake: v4.keepAwake ?? .default,
                            general: v4.general ?? .default,
+                           ports: v4.ports ?? .default,
+                           menuBar: v4.menuBar ?? .default,
+                           sound: v4.sound ?? .default,
                            needsRewrite: true)
         case 3:
             let v3 = try JSONDecoder().decode(StoredFileV3.self, from: data)
@@ -160,6 +224,9 @@ public final class SettingsStore {
                            language: .default,
                            keepAwake: .default,
                            general: .default,
+                           ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         case 2:
             let v2 = try JSONDecoder().decode(StoredFileV2.self, from: data)
@@ -170,6 +237,9 @@ public final class SettingsStore {
                            language: .default,
                            keepAwake: .default,
                            general: .default,
+                           ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         case 1:
             let v1 = try JSONDecoder().decode(StoredFileV1.self, from: data)
@@ -178,6 +248,9 @@ public final class SettingsStore {
                            language: .default,
                            keepAwake: .default,
                            general: .default,
+                           ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         default:
             guard versionProbe.version > currentVersion else {
@@ -203,6 +276,9 @@ public final class SettingsStore {
                 language: future.language ?? .default,
                 keepAwake: future.keepAwake ?? .default,
                 general: future.general ?? .default,
+                ports: future.ports ?? .default,
+                menuBar: future.menuBar ?? .default,
+                sound: future.sound ?? .default,
                 needsRewrite: false
             )
         }
@@ -220,6 +296,9 @@ public final class SettingsStore {
         let language: AppLanguage
         let keepAwake: KeepAwakeConfig
         let general: GeneralConfig
+        let ports: PortsConfig
+        let menuBar: MenuBarConfig
+        let sound: SoundConfig
         let needsRewrite: Bool
     }
 
@@ -232,6 +311,9 @@ public final class SettingsStore {
         let language: AppLanguage?
         let keepAwake: KeepAwakeConfig?
         let general: GeneralConfig?
+        let ports: PortsConfig?
+        let menuBar: MenuBarConfig?
+        let sound: SoundConfig?
     }
 
     /// Every field optional, so a file from a future schema still yields
@@ -244,6 +326,9 @@ public final class SettingsStore {
         let language: AppLanguage?
         let keepAwake: KeepAwakeConfig?
         let general: GeneralConfig?
+        let ports: PortsConfig?
+        let menuBar: MenuBarConfig?
+        let sound: SoundConfig?
     }
 
     private struct StoredFileV3: Codable {

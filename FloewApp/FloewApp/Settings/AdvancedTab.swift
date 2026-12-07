@@ -169,7 +169,10 @@ struct AdvancedTab: View {
             diagnosticsEnabled: settingsVM.diagnosticsEnabled,
             language: settingsVM.language,
             keepAwake: settingsVM.keepAwake,
-            general: settingsVM.general
+            general: settingsVM.general,
+            ports: settingsVM.ports,
+            menuBar: settingsVM.menuBar,
+            sound: settingsVM.sound
         )
         do {
             let data = try archive.encodedJSON()
@@ -210,6 +213,15 @@ struct AdvancedTab: View {
             }
             if let importedGeneral = archive.general {
                 try settingsVM.store.setGeneral(importedGeneral)
+            }
+            if let importedPorts = archive.ports {
+                try settingsVM.store.setPorts(importedPorts)
+            }
+            if let importedMenuBar = archive.menuBar {
+                try settingsVM.store.setMenuBar(importedMenuBar)
+            }
+            if let importedSound = archive.sound {
+                try settingsVM.store.setSound(importedSound)
             }
             Task { await settingsVM.setDiagnosticsEnabled(archive.diagnosticsEnabled) }
             statusBanner = (

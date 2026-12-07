@@ -45,10 +45,13 @@ final class SettingsNavigation: ObservableObject {
 struct SettingsRoot: View {
     enum Tab: String, CaseIterable, Identifiable {
         case general
+        case menuBar
         case workspaces
         case layouts
         case interaction
+        case sound
         case keepAwake
+        case ports
         case hotkeys
         case advanced
         case about
@@ -59,10 +62,13 @@ struct SettingsRoot: View {
         func title(in lang: AppLanguage) -> String {
             switch self {
             case .general:     return lang.t("General", id: "Umum")
+            case .menuBar:     return lang.t("Menu bar", id: "Menu bar")
             case .workspaces:  return "Fast Launch"
             case .layouts:     return lang.t("Layouts", id: "Layout")
             case .interaction: return lang.t("Interaction", id: "Interaksi")
+            case .sound:       return lang.t("Sound Studio", id: "Sound Studio")
             case .keepAwake:   return "Keep Awake"
+            case .ports:       return lang.t("Ports & Tunnels", id: "Port & Tunnel")
             case .hotkeys:     return lang.t("Keyboard shortcuts", id: "Pintasan keyboard")
             case .advanced:    return lang.t("Advanced", id: "Lanjutan")
             case .about:       return lang.t("About", id: "Tentang")
@@ -73,10 +79,13 @@ struct SettingsRoot: View {
         var symbol: String {
             switch self {
             case .general:     return "gearshape.fill"
+            case .menuBar:     return "menubar.rectangle"
             case .workspaces:  return "play.square.stack.fill"
             case .layouts:     return "rectangle.split.2x2"
             case .interaction: return "hand.draw"
+            case .sound:       return "speaker.wave.2.fill"
             case .keepAwake:   return "sun.max.fill"
+            case .ports:       return "network"
             case .hotkeys:     return "command"
             case .advanced:    return "wrench.and.screwdriver"
             case .about:       return "info.circle"
@@ -87,10 +96,13 @@ struct SettingsRoot: View {
         var searchKeywords: String {
             switch self {
             case .general:     return "general startup login language appearance dark light system glass translucent shortcut feedback update umum bahasa tema gelap terang kaca"
+            case .menuBar:     return "menu bar tabs order reorder customize icon hide show status bar popover urutan ikon"
             case .workspaces:  return "fastlaunch workspaces presets apps launch icons triggers pin star preset aplikasi"
             case .layouts:     return "layouts tiling snap halves thirds quads custom split tata letak"
             case .interaction: return "interaction animation smooth duration easing drag swap dock space language bahasa inggris indonesia"
+            case .sound:       return "sound volume mixer audio boost solo mute microphone output speaker bluetooth coreaudio suara"
             case .keepAwake:   return "keep awake caffeinate sleep display battery lid power charger pointer timer energi layar baterai tidur"
+            case .ports:       return "ports tunnels cloudflare cloudflared local kill lsof tree view dev server portkiller port tunnel lokal"
             case .hotkeys:     return "keyboard shortcuts hotkeys bindings record pintasan"
             case .advanced:    return "advanced backup export import permissions reset accessibility data cadangan izin"
             case .about:       return "about version updates github diagnostics welcome tentang versi pembaruan"
@@ -99,14 +111,16 @@ struct SettingsRoot: View {
         }
     }
 
-    private static let essentialsTabs: [Tab] = [.general, .workspaces, .layouts, .interaction]
-    private static let energyTabs: [Tab] = [.keepAwake]
+    private static let essentialsTabs: [Tab] = [.general, .menuBar, .workspaces, .layouts, .interaction]
+    private static let utilityTabs: [Tab] = [.sound, .keepAwake, .ports]
     private static let appTabs: [Tab] = [.hotkeys, .advanced, .about, .whatsNew]
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
     @EnvironmentObject var workspaceVM: WorkspaceStoreViewModel
     @EnvironmentObject var settingsVM: SettingsStoreViewModel
     @EnvironmentObject var keepAwakeController: KeepAwakeController
+    @EnvironmentObject var soundStudioController: SoundStudioController
+    @EnvironmentObject var portManager: PortManager
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
@@ -141,10 +155,10 @@ struct SettingsRoot: View {
                         }
                     }
 
-                    let energy = Self.energyTabs.filter(matchesSearch)
-                    if !energy.isEmpty {
-                        Section(lang.t("Energy", id: "Energi")) {
-                            ForEach(energy) { tab in
+                    let utilities = Self.utilityTabs.filter(matchesSearch)
+                    if !utilities.isEmpty {
+                        Section(lang.t("Utilities", id: "Utilitas")) {
+                            ForEach(utilities) { tab in
                                 sidebarRow(tab).tag(tab)
                             }
                         }
@@ -194,6 +208,8 @@ struct SettingsRoot: View {
                         openUpdateModal: openUpdateModal,
                         onSelectKeepAwakeTab: { navigation.selectedTab = .keepAwake }
                     )
+                case .menuBar:
+                    MenuBarSettingsTab(settingsVM: settingsVM)
                 case .workspaces:
                     WorkspacesTab(
                         workspaceStore: workspaceVM,
@@ -204,6 +220,11 @@ struct SettingsRoot: View {
                     LayoutsTab()
                 case .interaction:
                     InteractionTab()
+                case .sound:
+                    SoundSettingsTab(
+                        controller: soundStudioController,
+                        settingsVM: settingsVM
+                    )
                 case .keepAwake:
                     KeepAwakeSettingsTab(
                         controller: keepAwakeController,
@@ -212,6 +233,11 @@ struct SettingsRoot: View {
                             set: { settingsVM.setKeepAwake($0) }
                         ),
                         language: lang
+                    )
+                case .ports:
+                    PortsSettingsTab(
+                        controller: portManager,
+                        settingsVM: settingsVM
                     )
                 case .hotkeys:
                     HotkeysTab()

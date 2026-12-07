@@ -63,6 +63,11 @@ final class DiagnosticController: @unchecked Sendable {
         let writer = takeWriterForDisable()
         await writer?.drain()
         await writer?.deleteAllArtifacts()
+        // The ring buffer is the one artifact `deleteAllArtifacts` cannot
+        // reach: without this, `recentEntriesSnapshot()` keeps returning the
+        // last ~200 events after the user turned logging off and the files
+        // were deleted, contradicting the "clear logs" promise in the UI.
+        eventLog.removeAll()
         try? saltStore.delete()
     }
 

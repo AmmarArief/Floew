@@ -14,20 +14,20 @@ struct WhatsNewTab: View {
     private var addedItems: [String] {
         [
             lang.t(
-                "Fast Launch presets with customizable SF Symbol icons, Star/Pin sorting to keep favorites at the top, and an inline Launch Apps drawer showing live running indicators.",
-                id: "Preset Fast Launch dengan pilihan ikon SF Symbol, sematan Bintang agar favorit di paling atas, dan daftar aplikasi dengan indikator status aktif."
+                "Sound Studio (macOS 14.2+): Per-app CoreAudio mixer with 0%–200% boost limiting, 1-tap Mute & Solo, live VU meters, per-app output routing, and a Show system & helpers toggle.",
+                id: "Sound Studio (macOS 14.2+): Mixer audio per aplikasi dengan limiter boost 0%–200%, Mute & Solo satu klik, VU meter live, routing keluaran per aplikasi, serta tombol tampilkan proses sistem."
             ),
             lang.t(
-                "Live English and Bahasa Indonesia language switcher in both Quick Controls and Settings (English by default).",
-                id: "Pengalih bahasa Inggris dan Bahasa Indonesia secara langsung di Kontrol Cepat dan Pengaturan (default Inggris)."
+                "Ports & Cloudflare Tunnels: Inspect listening ports, group by process, terminate servers safely, or launch Cloudflare Quick and Named Tunnels directly from Floew.",
+                id: "Ports & Cloudflare Tunnels: Pantau port aktif, kelola proses per grup, matikan server dengan aman, atau jalankan Quick dan Named Tunnel Cloudflare langsung dari Floew."
             ),
             lang.t(
-                "Instant auto-save across Fast Launch and Layouts editors — no manual Save buttons needed.",
-                id: "Simpan otomatis di editor Fast Launch dan Layout — tidak perlu menekan tombol Save manual."
+                "Settings → Menu bar customizer: Drag to reorder or toggle which tabs appear in the menu bar panel with a live popover preview.",
+                id: "Pengaturan → Menu bar: Seret untuk mengurutkan atau menyalakan/mematikan tab di panel menu bar lengkap dengan pratinjau langsung."
             ),
             lang.t(
-                "Portable JSON backup export and import in Settings → Advanced so you can move your setup between Macs.",
-                id: "Ekspor dan impor cadangan JSON di Pengaturan → Lanjutan untuk memindahkan konfigurasi ke Mac lain."
+                "Expandable Launch Apps drawer with a clear Show more / Show less pill when presets have many apps.",
+                id: "Daftar Launch Apps yang bisa diperluas dengan tombol Tampilkan lainnya agar jumlah aplikasi tidak tersembunyi."
             )
         ]
     }
@@ -35,16 +35,16 @@ struct WhatsNewTab: View {
     private var changedItems: [String] {
         [
             lang.t(
-                "Anchored menu bar popover centered directly beneath Floew's icon with native top caret and 3 clear tabs: Launch, Layouts, and Controls.",
-                id: "Popover menu bar tepat di tengah bawah ikon Floew dengan panah caret native dan 3 tab ringkas: Launch, Layout, dan Kontrol."
+                "Compact icon-only popover tab strip with floating hover labels, GPU-composited sliding carousel, and smooth animated per-tab sizing.",
+                id: "Bar tab popover ringkas berbasis ikon dengan label hover mengambang, transisi karusel mulus, dan animasi tinggi otomatis per tab."
             ),
             lang.t(
-                "Rebuilt Settings with a searchable grouped sidebar, full-width horizontal preset switcher, card-based Interaction controls, and inline Keyboard Shortcut recorders.",
-                id: "Pengaturan diperbarui dengan sidebar yang bisa dicari, pemilih preset horizontal, kontrol Interaksi berbasis kartu, dan perekam pintasan keyboard langsung."
+                "Interactive capsule NSMenu device pickers across Output, System sounds, and Microphone so switching audio hardware is unmistakable.",
+                id: "Pemilih perangkat kapsul interaktif untuk Keluaran, Suara sistem, dan Mikrofon agar perpindahan perangkat audio terlihat jelas."
             ),
             lang.t(
-                "Redesigned Welcome screen with native translucent macOS 26 chrome and a menu bar spotlight preview.",
-                id: "Layar sambutan baru dengan tampilan transparan macOS 26 dan pratinjau sorotan menu bar."
+                "Smaller ~4.8 MB universal DMG, zero idle power-poll wakeups when Keep Awake is off, and fixed cross-manager global hotkeys.",
+                id: "Ukuran DMG universal lebih ramping (~4.8 MB), nol polling baterai saat Keep Awake mati, serta perbaikan pintasan global antar-manager."
             )
         ]
     }
@@ -54,7 +54,7 @@ struct WhatsNewTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(lang.t("What's new in this version", id: "Yang baru di versi ini"))
                     .font(.system(size: 19, weight: .bold))
-                Text("v\(appVersion) · 2026-12-06")
+                Text("v\(appVersion) · 2026-12-08")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -62,8 +62,8 @@ struct WhatsNewTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionEyebrow(lang.t("SUMMARY", id: "RINGKASAN"))
                 Text(lang.t(
-                    "Floew v\(appVersion) brings together one-click Fast Launch app presets, snap & custom tree-split window layouts, global keyboard shortcuts, and quick controls in a fast native Swift macOS menu bar utility.",
-                    id: "Floew v\(appVersion) menggabungkan preset Fast Launch satu klik, tata letak jendela bawaan maupun custom, pintasan keyboard global, dan kontrol cepat dalam aplikasi menu bar Swift native untuk macOS."
+                    "Floew v\(appVersion) expands Floew into a complete macOS command center — adding Sound Studio per-app audio mixing, Ports & Cloudflare Tunnels, customizable menu bar tabs, and major energy & bundle size optimizations.",
+                    id: "Floew v\(appVersion) memperluas Floew menjadi pusat kendali macOS yang lengkap — menghadirkan mixer audio per aplikasi Sound Studio, Ports & Cloudflare Tunnels, kustomisasi tab menu bar, serta penghematan baterai dan ukuran aplikasi."
                 ))
                     .font(.system(size: 13))
                     .foregroundStyle(.primary.opacity(0.88))

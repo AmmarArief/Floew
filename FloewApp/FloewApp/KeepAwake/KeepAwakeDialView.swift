@@ -57,19 +57,49 @@ extension KeepAwakeActivationReason {
 
 /// Resolves macOS application display names and icons from bundle identifiers.
 enum KeepAwakeAppLookup {
+    /// `urlForApplication(withBundleIdentifier:)` hits LaunchServices and re-reads
+    /// the bundle's `Info.plist`, and it is called from row bodies that re-evaluate
+    /// on every countdown tick. Cache both results in a bounded cache so a running
+    /// Keep Awake session does not re-resolve the same app once per second.
+    @MainActor private static let nameCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    @MainActor private static let iconCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 32
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    @MainActor
     static func displayName(for bundleID: String) -> String {
+        let key = bundleID as NSString
+        if let cached = nameCache.object(forKey: key) { return cached as String }
+        let resolved: String
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             let raw = FileManager.default.displayName(atPath: url.path)
-            return raw.hasSuffix(".app") ? String(raw.dropLast(4)) : raw
+            resolved = raw.hasSuffix(".app") ? String(raw.dropLast(4)) : raw
+        } else {
+            resolved = bundleID.components(separatedBy: ".").last ?? bundleID
         }
-        return bundleID.components(separatedBy: ".").last ?? bundleID
+        nameCache.setObject(resolved as NSString, forKey: key)
+        return resolved
     }
 
+    @MainActor
     static func icon(for bundleID: String) -> NSImage? {
+        let key = bundleID as NSString
+        if let cached = iconCache.object(forKey: key) { return cached }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return nil
         }
-        return NSWorkspace.shared.icon(forFile: url.path)
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let cost = Int(icon.size.width * icon.size.height * 4)
+        iconCache.setObject(icon, forKey: key, cost: cost)
+        return icon
     }
 }
 
@@ -108,7 +138,6 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
-    @State private var pulseMuted = false
 
     private static var pausedAmber: Color { Color(red: 0.90, green: 0.64, blue: 0.22) }
 
@@ -209,7 +238,7 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
                             style: StrokeStyle(lineWidth: ringWidth, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                        .opacity(controller.isPausedForLock ? (pulseMuted ? 0.42 : 0.85) : 1.0)
+                        .opacity(controller.isPausedForLock ? 0.55 : 1.0)
                         .shadow(
                             color: controller.isPausedForLock
                                 ? Self.pausedAmber.opacity(0.18)
@@ -276,12 +305,6 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
         .onHover { isHovering = $0 }
         .accessibilityLabel(accessibilityStatusLabel)
         .help(tooltipText)
-        .onAppear {
-            updatePulseState()
-        }
-        .onChange(of: controller.isPausedForLock) { _, _ in
-            updatePulseState()
-        }
     }
 
     private var dialTicks: some View {
@@ -342,16 +365,6 @@ struct KeepAwakeDialView<Controller: KeepAwakeManaging>: View {
             return .secondary
         }
         return .secondary.opacity(0.85)
-    }
-
-    private func updatePulseState() {
-        guard controller.isPausedForLock, !reduceMotion else {
-            pulseMuted = false
-            return
-        }
-        withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
-            pulseMuted = true
-        }
     }
 }
 

@@ -5,7 +5,7 @@
 <h1 align="center">Floew</h1>
 
 <p align="center">
-  <strong>Effortless flow for macOS — workspaces, window layouts, and Keep Awake in one native menu bar app.</strong>
+  <strong>Effortless flow for macOS — Fast Launch workspaces, window layouts, Keep Awake, Sound Studio, and Ports &amp; Cloudflare Tunnels in one native menu bar app.</strong>
 </p>
 
 <p align="center">
@@ -33,11 +33,11 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Keep Awake, and Quick Controls" width="100%" />
+  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Sound Studio, and Ports &amp; Cloudflare Tunnels" width="100%" />
 </p>
 
 <p align="center">
-  <em>Fast Launch with Window Position Memory &amp; Save &amp; Close, a tactile Keep Awake dial, and Quick Controls — right from your macOS menu bar.</em>
+  <em>Icon-only menu bar popover with Fast Launch Window Position Memory, per-app Sound Studio mixing, and Ports &amp; Cloudflare Tunnels — right from your macOS menu bar.</em>
 </p>
 
 ---
@@ -46,7 +46,7 @@
 
 Most Mac setups end up juggling three separate menu bar utilities — one to launch app stacks, another to tile windows, and a third to keep the Mac awake during long builds or presentations.
 
-**Floew** brings all three together into a single, lightweight **Swift & SwiftUI** native app with **zero third-party dependencies**, built for Apple Silicon and Intel Macs running macOS 14 (Sonoma) or later.
+**Floew** brings Fast Launch, Window Layouts, Keep Awake, a per-app Sound Studio mixer, and Ports & Cloudflare Tunnels together into a single, lightweight **Swift & SwiftUI** native app with **zero third-party dependencies**, built for Apple Silicon and Intel Macs running macOS 14 (Sonoma) or later.
 
 ---
 
@@ -70,8 +70,18 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 - **Closed-lid & battery safety** — Optional clamshell mode (`pmset`) with safe cleanup, plus automatic low-battery cutoff (`10%`–`30%`).
 - **Customizable menu bar indicator** — Choose your active glyph (`Floew`, `Coffee`, `Sun`, `Eye`, `Flame`), tint color (Cobalt Blue by default), optional remaining-time badge, and right-click quick toggle.
 
-### Designed to Feel Native on macOS
+### Sound Studio (macOS 14.2+ Per-App Mixer & Audio Routing)
+- **Virtual-driver-free CoreAudio Process Taps** — Control per-app volume (`0%`–`200%` with soft-knee boost limiting), Mute, Solo, `100%` reset, live VU level meters, and per-app output routing right from the menu bar or Settings.
+- **Master, System Sounds & Microphone** — Quick interactive device switching and volume/mute controls for macOS 14+.
+- **Focused mixer list** — Displays user apps by default with a one-click pill to toggle background/helper processes.
+
+### Ports & Cloudflare Tunnels
+- **Local TCP Port Inspector** — Search listening ports (`lsof`), group by process (`⌘T`), open in browser, or safely terminate dev servers with protected-process guards.
+- **Cloudflare Quick & Named Tunnels** — Spin up ephemeral `trycloudflare.com` URLs or manage configured `cloudflared` tunnels directly in Floew.
+
+### Menu Bar Customizer & Native macOS Craft
 - **Live Appearance & Translucent Glass** — Switch Floew between **System**, **Light**, and **Dark** independently of macOS, with separate translucent glass toggles for Settings windows and the menu bar popover.
+- **Custom Tab Order & Visibility** — Reorder or toggle feature tabs (`Fast Launch`, `Layouts`, `Keep Awake`, `Sound`, `Ports`, `Controls`) in **Settings → Menu bar** with live preview while keeping Floew's signature sailboat mark in the menu bar.
 - **Instant Bilingual UI** — Switch live between **English** and **Bahasa Indonesia** across every window and menu bar panel.
 - **Global Quick Shortcuts** — Open the menu bar panel (`⌃⌥⌘F`) or toggle Keep Awake (`⌃⌥⌘K`) from anywhere via lightweight Carbon hotkeys.
 - **Built-in Updater & Backups** — Red menu bar update indicator, in-app *What's New* release notes, Launch at Login (`SMAppService`), and full JSON backup/restore.
@@ -79,6 +89,21 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 ---
 
 ## Screenshots
+
+### Settings — Sound Studio (Per-App Mixer & Audio Routing)
+<p align="center">
+  <img src="docs/screenshots/settings-sound-studio.png" alt="Floew Settings — Sound Studio Per-App Mixer and Device Pickers" width="88%" />
+</p>
+
+### Settings — Ports & Cloudflare Tunnels
+<p align="center">
+  <img src="docs/screenshots/settings-ports-tunnels.png" alt="Floew Settings — Ports Inspector and Cloudflare Tunnels" width="88%" />
+</p>
+
+### Settings — Menu Bar Customizer & Live Preview
+<p align="center">
+  <img src="docs/screenshots/settings-menu-bar.png" alt="Floew Settings — Menu Bar Tab Ordering and Live Preview" width="88%" />
+</p>
 
 ### Settings — Fast Launch & Window Position Memory
 <p align="center">
@@ -140,14 +165,14 @@ Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (
 git clone https://github.com/AmmarArief/Floew.git
 cd Floew
 
-# Run the core unit test suite (552 tests)
+# Run the core unit test suite (617 tests)
 swift test
 
 # Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
-# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.2.0.dmg)
-./scripts/build-dmg.sh 1.2.0
+# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.3.0.dmg)
+./scripts/build-dmg.sh 1.3.0
 
 # Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py
@@ -161,7 +186,7 @@ python3 scripts/generate-icon.py
 Floew/
 ├── Sources/FloewCore/      # Framework-neutral Swift package (layouts, tiling engine,
 │                           #   Keep Awake engine, stores, URL router, hotkey models)
-├── Tests/FloewCoreTests/   # 552 SwiftPM unit tests covering core logic & persistence
+├── Tests/FloewCoreTests/   # 617 SwiftPM unit tests covering core logic & persistence
 ├── FloewApp/               # Native SwiftUI + AppKit menu bar app, AX integration,
 │                           #   AppIntents, Keep Awake controller, and Settings UI
 ├── docs/
