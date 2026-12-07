@@ -360,18 +360,20 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
         }
 
         let processes = hal.runningAudioProcesses()
-        var grouped: [String: (name: String, pid: Int32, ids: [AudioObjectID], playing: Bool)] = [:]
+        var grouped: [String: (name: String, pid: Int32, ids: [AudioObjectID], playing: Bool, isPrimary: Bool)] = [:]
         for process in processes {
             if var existing = grouped[process.bundleID] {
                 existing.ids.append(process.processObjectID)
                 existing.playing = existing.playing || process.isPlayingAudio
+                existing.isPrimary = existing.isPrimary || process.isPrimaryUserApp
                 grouped[process.bundleID] = existing
             } else {
                 grouped[process.bundleID] = (
                     process.appName,
                     process.pid,
                     [process.processObjectID],
-                    process.isPlayingAudio
+                    process.isPlayingAudio,
+                    process.isPrimaryUserApp
                 )
             }
         }
@@ -391,6 +393,7 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
                 bundleID: bundleID,
                 pid: group.pid,
                 appName: group.name,
+                isPrimaryUserApp: group.isPrimary,
                 volume: min(preference.volume, soundConfig.maxVolumeMultiplier),
                 isMuted: preference.isMuted,
                 isSolo: soloedBundleID == bundleID,
@@ -399,14 +402,6 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
                 isPlayingAudio: group.playing,
                 audioLevel: previousLevels[bundleID] ?? 0
             )
-            if !soundConfig.showIdleApps && !entry.isPlayingAudio {
-                let isCustomized = entry.isMuted
-                    || entry.isSolo
-                    || entry.isBoosted
-                    || entry.volume < 0.995
-                    || entry.outputDeviceUID != nil
-                guard isCustomized else { continue }
-            }
             entries.append(entry)
         }
 
@@ -419,6 +414,13 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     private func syncTaps(_ engine: CoreAudioProcessTapEngine) {
         var activeBundleIDs = Set<String>()
         for entry in appEntries {
+            // Rows folded behind the "Show system" pill get no tap either, so
+            // hidden helpers cost no audio graph.
+            guard SoundMixerFilter.shouldShow(
+                entry,
+                showBackgroundProcesses: soundConfig.showBackgroundProcesses,
+                showIdleApps: soundConfig.showIdleApps
+            ) else { continue }
             let hasCustomState = entry.isMuted
                 || entry.isBoosted
                 || entry.volume < 0.995

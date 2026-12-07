@@ -20,22 +20,20 @@ struct SoundSettingsTab<Controller: SoundStudioManaging>: View {
     }
 
     private var playingCount: Int {
-        controller.appEntries.filter(\.isPlayingAudio).count
+        visibleApps.filter(\.isPlayingAudio).count
+    }
+
+    /// System/helper rows folded behind the "Show system" pill.
+    private var hiddenBackgroundCount: Int {
+        SoundMixerFilter.hiddenBackgroundCount(controller.appEntries)
     }
 
     private var visibleApps: [AppAudioEntry] {
-        let filtered = config.showIdleApps
-            ? controller.appEntries
-            : controller.appEntries.filter {
-                $0.isPlayingAudio
-                    || $0.isBoosted
-                    || $0.isMuted
-                    || $0.isSolo
-                    || $0.isOutputUnavailable
-                    || $0.volume < 0.995
-                    || $0.outputDeviceUID != nil
-            }
-        return SoundDSP.sortedApps(filtered)
+        SoundMixerFilter.visibleApps(
+            controller.appEntries,
+            showBackgroundProcesses: config.showBackgroundProcesses,
+            showIdleApps: config.showIdleApps
+        )
     }
 
     private var perAppStatus: (title: String, tint: Color) {
@@ -319,6 +317,15 @@ struct SoundSettingsTab<Controller: SoundStudioManaging>: View {
                         .padding(.vertical, 2)
                         .background(Capsule().fill(SoundUI.emerald.opacity(0.14)))
                 }
+                if hiddenBackgroundCount > 0 || config.showBackgroundProcesses {
+                    SoundBackgroundProcessPill(
+                        hiddenCount: hiddenBackgroundCount,
+                        isShowing: config.showBackgroundProcesses,
+                        language: lang
+                    ) {
+                        update { $0.showBackgroundProcesses.toggle() }
+                    }
+                }
                 Spacer(minLength: 8)
                 if let soloID = controller.soloedBundleID {
                     clearSoloButton(soloID: soloID)
@@ -479,6 +486,14 @@ struct SoundSettingsTab<Controller: SoundStudioManaging>: View {
                             id: "Tetap tampilkan aplikasi yang sedang diam."
                         ),
                         isOn: boolBinding(\.showIdleApps)
+                    )
+                    SettingsToggleRow(
+                        title: lang.t("Show system & helpers", id: "Tampilkan sistem & helper"),
+                        subtitle: lang.t(
+                            "Include daemons and helper processes in the mixer list.",
+                            id: "Sertakan proses daemon dan helper di daftar mixer."
+                        ),
+                        isOn: boolBinding(\.showBackgroundProcesses)
                     )
                 }
             }

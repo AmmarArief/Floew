@@ -105,6 +105,110 @@ final class SoundDSPTests: XCTestCase {
     }
 }
 
+// MARK: - App Mixer smart filter
+
+final class SoundMixerFilterTests: XCTestCase {
+    private func entry(
+        _ bundleID: String,
+        name: String,
+        isPrimaryUserApp: Bool,
+        playing: Bool = false,
+        muted: Bool = false
+    ) -> AppAudioEntry {
+        AppAudioEntry(
+            bundleID: bundleID,
+            pid: 1,
+            appName: name,
+            isPrimaryUserApp: isPrimaryUserApp,
+            isMuted: muted,
+            isPlayingAudio: playing
+        )
+    }
+
+    func testClassifierKeepsRegularAppsAndRejectsHelpersAndAgents() {
+        XCTAssertTrue(AudioProcessClassifier.isPrimaryUserApp(
+            bundleID: "com.apple.Safari",
+            appName: "Safari",
+            isRegularApplication: true
+        ))
+        XCTAssertFalse(AudioProcessClassifier.isPrimaryUserApp(
+            bundleID: "com.apple.Safari",
+            appName: "Safari",
+            isRegularApplication: false
+        ))
+        let helpers: [(bundleID: String, name: String)] = [
+            ("com.example.app.helper", "Music"),
+            ("com.apple.WindowServer", "GitHub Graphics and Media"),
+            ("com.apple.loginwindow", "loginwindow"),
+            ("com.apple.PowerChime", "PowerChime"),
+            ("com.apple.audio.systemsoundserverd", "systemsoundserverd"),
+            ("com.apple.universalaccessd", "universalaccessd"),
+            ("com.apple.controlcenter", "Control Center"),
+            ("com.apple.CoreSpeech", "CoreSpeech"),
+        ]
+        for helper in helpers {
+            XCTAssertFalse(
+                AudioProcessClassifier.isPrimaryUserApp(
+                    bundleID: helper.bundleID,
+                    appName: helper.name,
+                    isRegularApplication: true
+                ),
+                "\(helper.name) must classify as a background process"
+            )
+        }
+    }
+
+    func testBackgroundProcessesAreHiddenUntilOptedIn() {
+        let music = entry("com.example.Music", name: "Music", isPrimaryUserApp: true)
+        let chime = entry("com.apple.PowerChime", name: "PowerChime", isPrimaryUserApp: false)
+
+        let hidden = SoundMixerFilter.visibleApps(
+            [music, chime],
+            showBackgroundProcesses: false,
+            showIdleApps: true
+        )
+        XCTAssertEqual(hidden.map(\.bundleID), ["com.example.Music"])
+
+        let shown = SoundMixerFilter.visibleApps(
+            [music, chime],
+            showBackgroundProcesses: true,
+            showIdleApps: true
+        )
+        XCTAssertEqual(Set(shown.map(\.bundleID)), ["com.example.Music", "com.apple.PowerChime"])
+        XCTAssertEqual(SoundMixerFilter.hiddenBackgroundCount([music, chime]), 1)
+    }
+
+    func testCustomizedBackgroundProcessStaysVisible() {
+        let tunedHelper = entry("com.example.app.helper", name: "Helper", isPrimaryUserApp: false, muted: true)
+        let visible = SoundMixerFilter.visibleApps(
+            [tunedHelper],
+            showBackgroundProcesses: false,
+            showIdleApps: true
+        )
+        XCTAssertEqual(visible.map(\.bundleID), ["com.example.app.helper"])
+        XCTAssertEqual(SoundMixerFilter.hiddenBackgroundCount([tunedHelper]), 0)
+    }
+
+    func testIdleFilterStillAppliesToPrimaryApps() {
+        let idle = entry("com.example.Idle", name: "Idle", isPrimaryUserApp: true)
+        let playing = entry("com.example.Playing", name: "Playing", isPrimaryUserApp: true, playing: true)
+        let boostedHelper = AppAudioEntry(
+            bundleID: "com.example.app.helper",
+            pid: 2,
+            appName: "Helper",
+            isPrimaryUserApp: false,
+            volume: 1.5
+        )
+
+        let visible = SoundMixerFilter.visibleApps(
+            [idle, playing, boostedHelper],
+            showBackgroundProcesses: false,
+            showIdleApps: false
+        )
+        XCTAssertEqual(Set(visible.map(\.bundleID)), ["com.example.Playing", "com.example.app.helper"])
+    }
+}
+
 // MARK: - Sound configuration
 
 final class SoundConfigTests: XCTestCase {
@@ -131,6 +235,7 @@ final class SoundConfigTests: XCTestCase {
         XCTAssertEqual(SoundConfig(maxBoostPercent: 150).maxVolumeMultiplier, 1.5)
         XCTAssertEqual(SoundConfig.default.maxBoostPercent, 200)
         XCTAssertTrue(SoundConfig.default.showIdleApps)
+        XCTAssertFalse(SoundConfig.default.showBackgroundProcesses)
         XCTAssertTrue(SoundConfig.default.perAppPreferences.isEmpty)
     }
 
@@ -139,13 +244,22 @@ final class SoundConfigTests: XCTestCase {
         let decoded = try JSONDecoder().decode(SoundConfig.self, from: json)
         XCTAssertEqual(decoded.maxBoostPercent, 150)
         XCTAssertTrue(decoded.showIdleApps)
+        XCTAssertFalse(decoded.showBackgroundProcesses)
         XCTAssertTrue(decoded.perAppPreferences.isEmpty)
+    }
+
+    func testSoundConfigShowBackgroundProcessesRoundTrips() throws {
+        let config = SoundConfig(showBackgroundProcesses: true)
+        let decoded = try JSONDecoder().decode(SoundConfig.self, from: try JSONEncoder().encode(config))
+        XCTAssertTrue(decoded.showBackgroundProcesses)
+        XCTAssertEqual(decoded, config)
     }
 
     func testSoundConfigCodableRoundTrip() throws {
         let config = SoundConfig(
             maxBoostPercent: 150,
             showIdleApps: false,
+            showBackgroundProcesses: true,
             perAppPreferences: [
                 "com.example.Music": AppAudioPreference(volume: 0.4, isMuted: true, outputDeviceUID: "uid-speakers"),
                 "com.example.Calls": AppAudioPreference(volume: 1.8, isMuted: false, outputDeviceUID: nil),
@@ -222,7 +336,7 @@ final class SoundConfigTests: XCTestCase {
             showIdleApps: true,
             perAppPreferences: ["com.example.Safari": AppAudioPreference(volume: 0.55, isMuted: true)]
         )
-        let menuBar = MenuBarConfig(tabOrder: [.sound, .fastLaunch], enabledTabs: [.sound], menuBarIconSymbol: "waveform")
+        let menuBar = MenuBarConfig(tabOrder: [.sound, .fastLaunch], enabledTabs: [.sound])
         let archive = BackupArchive(
             appVersion: "1.4.0",
             layouts: [],
@@ -248,7 +362,6 @@ final class MenuBarConfigTests: XCTestCase {
         XCTAssertEqual(config.tabOrder, MenuBarFeatureTab.allCases)
         XCTAssertEqual(config.enabledTabs, MenuBarFeatureTab.allCases)
         XCTAssertEqual(config.visibleTabs, MenuBarFeatureTab.allCases)
-        XCTAssertNil(config.menuBarIconSymbol)
     }
 
     func testCanonicalizesDuplicatesAndAppendsMissingTabs() {
@@ -289,7 +402,7 @@ final class MenuBarConfigTests: XCTestCase {
         XCTAssertEqual(config.tabOrder.last, .sound)
     }
 
-    func testUpgradingLegacyJSONWithoutSoundTabAutoEnablesSound() throws {
+    func testUpgradingLegacyJSONWithLegacyIconKeyAutoEnablesSound() throws {
         let legacy = """
         {
           "tabOrder": ["fastLaunch", "layouts", "awake", "ports", "controls"],
@@ -301,7 +414,6 @@ final class MenuBarConfigTests: XCTestCase {
         XCTAssertTrue(config.isEnabled(.sound))
         XCTAssertTrue(config.visibleTabs.contains(.sound))
         XCTAssertEqual(config.visibleTabs.last, .sound)
-        XCTAssertEqual(config.menuBarIconSymbol, "bolt.fill")
     }
 
     func testLegacyJSONWithoutMenuBarFieldsFallsBackToDefault() throws {
@@ -309,18 +421,16 @@ final class MenuBarConfigTests: XCTestCase {
         XCTAssertEqual(config, .default)
     }
 
-    func testCodableRoundTripAndIconTrimming() throws {
+    func testCodableRoundTripKeepsTabCustomizationOnly() throws {
         let config = MenuBarConfig(
             tabOrder: [.sound, .ports, .fastLaunch, .layouts, .awake, .controls],
-            enabledTabs: [.sound, .ports],
-            menuBarIconSymbol: "  waveform  "
+            enabledTabs: [.sound, .ports]
         )
-        XCTAssertEqual(config.menuBarIconSymbol, "waveform")
         let decoded = try JSONDecoder().decode(MenuBarConfig.self, from: try JSONEncoder().encode(config))
         XCTAssertEqual(decoded, config)
 
-        let blank = MenuBarConfig(menuBarIconSymbol: "   ")
-        XCTAssertNil(blank.menuBarIconSymbol)
+        let encoded = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(config)) as? [String: Any]
+        XCTAssertNil(encoded?["menuBarIconSymbol"], "the menu bar mark is fixed and must not be persisted")
     }
 
     func testMenuBarMovingNegativeIndexClampsAndBoundaryNudgingIsNoOp() {
@@ -350,15 +460,13 @@ final class MenuBarConfigTests: XCTestCase {
         let store = try SettingsStore(fileURL: fileURL)
         try store.setMenuBar(MenuBarConfig(
             tabOrder: [.sound, .fastLaunch, .layouts, .awake, .ports, .controls],
-            enabledTabs: [],
-            menuBarIconSymbol: "waveform"
+            enabledTabs: []
         ))
 
         let reloaded = try SettingsStore(fileURL: fileURL)
-        // At least one tab remains enabled and custom order/icon persist.
+        // At least one tab remains enabled and custom order persists.
         XCTAssertFalse(reloaded.menuBar.enabledTabs.isEmpty)
         XCTAssertEqual(reloaded.menuBar.tabOrder.first, .sound)
-        XCTAssertEqual(reloaded.menuBar.menuBarIconSymbol, "waveform")
     }
 
     func testSortedAppsPlacesCustomizedStatesInRankOneAndHandlesNaNMultiplier() {

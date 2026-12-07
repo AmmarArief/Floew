@@ -34,6 +34,9 @@ public struct AppAudioEntry: Identifiable, Equatable, Hashable, Sendable {
     public let bundleID: String
     public let pid: Int32
     public let appName: String
+    /// `false` for daemons, helpers, and system agents that expose a CoreAudio
+    /// process but no user-facing app. Only ordinary user apps show by default.
+    public let isPrimaryUserApp: Bool
     /// Linear volume multiplier (`0.0` = 0%, `1.0` = 100%, `2.0` = 200% boost).
     public var volume: Double
     public var isMuted: Bool
@@ -58,10 +61,16 @@ public struct AppAudioEntry: Identifiable, Equatable, Hashable, Sendable {
         volume > 1.005
     }
 
+    /// `true` when the user changed this app's mixer state away from defaults.
+    public var isCustomized: Bool {
+        isMuted || isSolo || isBoosted || volume < 0.995 || outputDeviceUID != nil
+    }
+
     public init(
         bundleID: String,
         pid: Int32,
         appName: String,
+        isPrimaryUserApp: Bool = true,
         volume: Double = 1.0,
         isMuted: Bool = false,
         isSolo: Bool = false,
@@ -73,6 +82,7 @@ public struct AppAudioEntry: Identifiable, Equatable, Hashable, Sendable {
         self.bundleID = bundleID
         self.pid = pid
         self.appName = appName
+        self.isPrimaryUserApp = isPrimaryUserApp
         self.volume = min(max(volume, 0.0), 2.0)
         self.isMuted = isMuted
         self.isSolo = isSolo
@@ -123,12 +133,16 @@ public struct SoundConfig: Codable, Equatable, Sendable {
     public var maxBoostPercent: Int
     /// Whether apps not currently outputting audio remain listed below active apps.
     public var showIdleApps: Bool
+    /// Whether daemons, helpers, and system agents appear in the mixer list.
+    /// Off by default so the App Mixer opens with only real user apps.
+    public var showBackgroundProcesses: Bool
     /// Saved per-app volume, mute, and preferred output device UID keyed by bundle ID.
     public var perAppPreferences: [String: AppAudioPreference]
 
     public static let `default` = SoundConfig(
         maxBoostPercent: 200,
         showIdleApps: true,
+        showBackgroundProcesses: false,
         perAppPreferences: [:]
     )
 
@@ -139,16 +153,19 @@ public struct SoundConfig: Codable, Equatable, Sendable {
     public init(
         maxBoostPercent: Int = 200,
         showIdleApps: Bool = true,
+        showBackgroundProcesses: Bool = false,
         perAppPreferences: [String: AppAudioPreference] = [:]
     ) {
         self.maxBoostPercent = min(max(maxBoostPercent, 100), 200)
         self.showIdleApps = showIdleApps
+        self.showBackgroundProcesses = showBackgroundProcesses
         self.perAppPreferences = perAppPreferences
     }
 
     private enum CodingKeys: String, CodingKey {
         case maxBoostPercent
         case showIdleApps
+        case showBackgroundProcesses
         case perAppPreferences
     }
 
@@ -157,7 +174,84 @@ public struct SoundConfig: Codable, Equatable, Sendable {
         self.init(
             maxBoostPercent: try c.decodeIfPresent(Int.self, forKey: .maxBoostPercent) ?? 200,
             showIdleApps: try c.decodeIfPresent(Bool.self, forKey: .showIdleApps) ?? true,
+            showBackgroundProcesses: try c.decodeIfPresent(Bool.self, forKey: .showBackgroundProcesses) ?? false,
             perAppPreferences: try c.decodeIfPresent([String: AppAudioPreference].self, forKey: .perAppPreferences) ?? [:]
         )
+    }
+}
+
+/// Decides whether an audio-producing process is a normal user app or a
+/// background agent, so the mixer can keep helpers out of the list.
+public enum AudioProcessClassifier {
+    /// Case-insensitive tokens that identify helpers, GPU/system agents, and
+    /// daemons that expose a CoreAudio process but no user-facing app.
+    static let backgroundTokens: [String] = [
+        "helper",
+        "graphics and media",
+        "graphicsandmedia",
+        "loginwindow",
+        "powerchime",
+        "systemsoundserverd",
+        "universalaccessd",
+        "controlcenter",
+        "control center",
+        "corespeech",
+    ]
+
+    /// `true` only for regular (Dock-visible) apps whose bundle ID and name
+    /// carry no helper/system-agent marker.
+    public static func isPrimaryUserApp(
+        bundleID: String,
+        appName: String,
+        isRegularApplication: Bool
+    ) -> Bool {
+        guard isRegularApplication else { return false }
+        let haystacks = [bundleID.lowercased(), appName.lowercased()]
+        for token in backgroundTokens {
+            if haystacks.contains(where: { $0.contains(token) }) {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+/// Row-visibility rules shared by the popover and Settings mixer.
+public enum SoundMixerFilter {
+    /// Background processes stay hidden until the user opts in, unless they
+    /// carry user customization. Silent apps follow `showIdleApps`.
+    public static func shouldShow(
+        _ entry: AppAudioEntry,
+        showBackgroundProcesses: Bool,
+        showIdleApps: Bool
+    ) -> Bool {
+        if !showBackgroundProcesses, !entry.isPrimaryUserApp, !entry.isCustomized {
+            return false
+        }
+        if !showIdleApps, !entry.isPlayingAudio, !entry.isCustomized {
+            return false
+        }
+        return true
+    }
+
+    /// Filtered rows in mixer order.
+    public static func visibleApps(
+        _ entries: [AppAudioEntry],
+        showBackgroundProcesses: Bool,
+        showIdleApps: Bool
+    ) -> [AppAudioEntry] {
+        SoundDSP.sortedApps(entries.filter {
+            shouldShow(
+                $0,
+                showBackgroundProcesses: showBackgroundProcesses,
+                showIdleApps: showIdleApps
+            )
+        })
+    }
+
+    /// Number of system/helper processes currently folded behind the
+    /// "Show system" pill.
+    public static func hiddenBackgroundCount(_ entries: [AppAudioEntry]) -> Int {
+        entries.filter { !$0.isPrimaryUserApp && !$0.isCustomized }.count
     }
 }
