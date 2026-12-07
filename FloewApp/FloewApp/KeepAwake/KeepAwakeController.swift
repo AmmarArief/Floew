@@ -489,13 +489,19 @@ final class KeepAwakeController: KeepAwakeManaging {
         powerSourceRunLoopSource = nil
     }
 
-    /// Battery percentage is the only environment value that changes without a
-    /// notification, so it is polled — fast only while a low-battery cutoff is
-    /// armed on a running session, slowly otherwise (a 60 s heartbeat keeps the
-    /// battery reading in the popover/settings UI fresh). Plug/unplug and
-    /// capacity events arrive through `powerSourceRunLoopSource` instead.
+    /// Battery percentage is the only environment value that may change without
+    /// a run-loop notification, so it is polled only while Keep Awake is active
+    /// (fast while a low-battery cutoff is armed). Plug/unplug and capacity
+    /// events always arrive via `powerSourceRunLoopSource`, and UI opens call
+    /// `refreshEnvironment()`.
     private func syncPowerPollTimer() {
-        let needsFastBatteryWatch = state.isActive && settingsStore.keepAwake.lowBatteryCutoffPercent != nil
+        guard state.isActive else {
+            powerPollTimer?.invalidate()
+            powerPollTimer = nil
+            powerPollInterval = 0
+            return
+        }
+        let needsFastBatteryWatch = settingsStore.keepAwake.lowBatteryCutoffPercent != nil
         let desiredInterval: TimeInterval = needsFastBatteryWatch ? 15 : 60
         if powerPollTimer != nil, powerPollInterval == desiredInterval { return }
 
