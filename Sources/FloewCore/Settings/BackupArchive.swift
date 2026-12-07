@@ -21,6 +21,8 @@ public struct BackupArchive: Codable, Equatable, Sendable {
     public var keepAwake: KeepAwakeConfig?
     public var general: GeneralConfig?
     public var ports: PortsConfig?
+    public var menuBar: MenuBarConfig?
+    public var sound: SoundConfig?
 
     public init(
         schemaVersion: Int = BackupArchive.currentSchemaVersion,
@@ -35,7 +37,9 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         language: AppLanguage? = nil,
         keepAwake: KeepAwakeConfig? = nil,
         general: GeneralConfig? = nil,
-        ports: PortsConfig? = nil
+        ports: PortsConfig? = nil,
+        menuBar: MenuBarConfig? = nil,
+        sound: SoundConfig? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
@@ -50,6 +54,8 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         self.keepAwake = keepAwake
         self.general = general
         self.ports = ports
+        self.menuBar = menuBar
+        self.sound = sound
     }
 
     public func encodedJSON() throws -> Data {

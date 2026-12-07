@@ -8,6 +8,8 @@
 	<false/>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Floew uses your calendar to activate Workspaces automatically when matching events begin.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Floew uses System Audio Recording to adjust volume, boost, mute, solo, and route audio for individual apps in Sound Studio.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

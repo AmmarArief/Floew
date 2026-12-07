@@ -28,6 +28,10 @@ public final class SettingsStore {
     public private(set) var general: GeneralConfig
     /// Ports & Cloudflare Tunnels preferences.
     public private(set) var ports: PortsConfig
+    /// Menu bar tab ordering, visibility, and icon customization.
+    public private(set) var menuBar: MenuBarConfig
+    /// Sound Studio mixer preferences.
+    public private(set) var sound: SoundConfig
     private let fileURL: URL
     private var observers: [UUID: () -> Void] = [:]
 
@@ -46,6 +50,8 @@ public final class SettingsStore {
             self.keepAwake = decoded.keepAwake
             self.general = decoded.general
             self.ports = decoded.ports
+            self.menuBar = decoded.menuBar
+            self.sound = decoded.sound
             if decoded.needsRewrite { try persist() }
         } else {
             self.animation = .default
@@ -56,6 +62,8 @@ public final class SettingsStore {
             self.keepAwake = .default
             self.general = .default
             self.ports = .default
+            self.menuBar = .default
+            self.sound = .default
             try persist()
         }
     }
@@ -108,6 +116,18 @@ public final class SettingsStore {
         for h in observers.values { h() }
     }
 
+    public func setMenuBar(_ config: MenuBarConfig) throws {
+        menuBar = config
+        try persist()
+        for h in observers.values { h() }
+    }
+
+    public func setSound(_ config: SoundConfig) throws {
+        sound = config
+        try persist()
+        for h in observers.values { h() }
+    }
+
     public func onChange(_ handler: @escaping () -> Void) -> Cancellable {
         let token = UUID()
         observers[token] = handler
@@ -124,7 +144,9 @@ public final class SettingsStore {
             language: language,
             keepAwake: keepAwake,
             general: general,
-            ports: ports
+            ports: ports,
+            menuBar: menuBar,
+            sound: sound
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -150,6 +172,8 @@ public final class SettingsStore {
                            keepAwake: v5.keepAwake ?? .default,
                            general: v5.general ?? .default,
                            ports: v5.ports ?? .default,
+                           menuBar: v5.menuBar ?? .default,
+                           sound: v5.sound ?? .default,
                            needsRewrite: false)
         case 4:
             let v4 = try JSONDecoder().decode(StoredFile.self, from: data)
@@ -164,6 +188,8 @@ public final class SettingsStore {
                            keepAwake: v4.keepAwake ?? .default,
                            general: v4.general ?? .default,
                            ports: v4.ports ?? .default,
+                           menuBar: v4.menuBar ?? .default,
+                           sound: v4.sound ?? .default,
                            needsRewrite: true)
         case 3:
             let v3 = try JSONDecoder().decode(StoredFileV3.self, from: data)
@@ -174,6 +200,8 @@ public final class SettingsStore {
                            keepAwake: .default,
                            general: .default,
                            ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         case 2:
             let v2 = try JSONDecoder().decode(StoredFileV2.self, from: data)
@@ -185,6 +213,8 @@ public final class SettingsStore {
                            keepAwake: .default,
                            general: .default,
                            ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         case 1:
             let v1 = try JSONDecoder().decode(StoredFileV1.self, from: data)
@@ -194,6 +224,8 @@ public final class SettingsStore {
                            keepAwake: .default,
                            general: .default,
                            ports: .default,
+                           menuBar: .default,
+                           sound: .default,
                            needsRewrite: true)
         default:
             guard versionProbe.version > currentVersion else {
@@ -220,6 +252,8 @@ public final class SettingsStore {
                 keepAwake: future.keepAwake ?? .default,
                 general: future.general ?? .default,
                 ports: future.ports ?? .default,
+                menuBar: future.menuBar ?? .default,
+                sound: future.sound ?? .default,
                 needsRewrite: false
             )
         }
@@ -238,6 +272,8 @@ public final class SettingsStore {
         let keepAwake: KeepAwakeConfig
         let general: GeneralConfig
         let ports: PortsConfig
+        let menuBar: MenuBarConfig
+        let sound: SoundConfig
         let needsRewrite: Bool
     }
 
@@ -251,6 +287,8 @@ public final class SettingsStore {
         let keepAwake: KeepAwakeConfig?
         let general: GeneralConfig?
         let ports: PortsConfig?
+        let menuBar: MenuBarConfig?
+        let sound: SoundConfig?
     }
 
     /// Every field optional, so a file from a future schema still yields
@@ -264,6 +302,8 @@ public final class SettingsStore {
         let keepAwake: KeepAwakeConfig?
         let general: GeneralConfig?
         let ports: PortsConfig?
+        let menuBar: MenuBarConfig?
+        let sound: SoundConfig?
     }
 
     private struct StoredFileV3: Codable {

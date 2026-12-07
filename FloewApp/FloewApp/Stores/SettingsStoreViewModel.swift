@@ -17,6 +17,8 @@ final class SettingsStoreViewModel: ObservableObject {
     @Published private(set) var keepAwake: KeepAwakeConfig
     @Published private(set) var general: GeneralConfig
     @Published private(set) var ports: PortsConfig
+    @Published private(set) var menuBar: MenuBarConfig
+    @Published private(set) var sound: SoundConfig
     /// Set by `AppDelegate` so toggling `diagnosticsEnabled` from the
     /// AboutTab can drain the writer + delete artifacts (off) or recreate
     /// the writer with a fresh salt (on). Async because disable awaits
@@ -34,6 +36,8 @@ final class SettingsStoreViewModel: ObservableObject {
         self.keepAwake = store.keepAwake
         self.general = store.general
         self.ports = store.ports
+        self.menuBar = store.menuBar
+        self.sound = store.sound
         let weakSelf = WeakBox(self)
         self.token = store.onChange {
             Task { @MainActor in
@@ -46,6 +50,8 @@ final class SettingsStoreViewModel: ObservableObject {
                 strong.keepAwake = strong.store.keepAwake
                 strong.general = strong.store.general
                 strong.ports = strong.store.ports
+                strong.menuBar = strong.store.menuBar
+                strong.sound = strong.store.sound
             }
         }
     }
@@ -72,6 +78,18 @@ final class SettingsStoreViewModel: ObservableObject {
         guard config != store.ports else { return }
         self.ports = config
         try? store.setPorts(config)
+    }
+
+    func setMenuBar(_ config: MenuBarConfig) {
+        guard config != store.menuBar else { return }
+        self.menuBar = config
+        try? store.setMenuBar(config)
+    }
+
+    func setSound(_ config: SoundConfig) {
+        guard config != store.sound else { return }
+        self.sound = config
+        try? store.setSound(config)
     }
 
     func setDiagnosticsEnabled(_ value: Bool) async {
