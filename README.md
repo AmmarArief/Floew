@@ -33,11 +33,11 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Keep Awake, and Quick Controls" width="100%" />
+  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Sound Studio, and Ports &amp; Cloudflare Tunnels" width="100%" />
 </p>
 
 <p align="center">
-  <em>Fast Launch with Window Position Memory &amp; Save &amp; Close, a tactile Keep Awake dial, and Quick Controls — right from your macOS menu bar.</em>
+  <em>Icon-only menu bar popover with Fast Launch Window Position Memory, per-app Sound Studio mixing, and Ports &amp; Cloudflare Tunnels — right from your macOS menu bar.</em>
 </p>
 
 ---
@@ -89,6 +89,21 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 ---
 
 ## Screenshots
+
+### Settings — Sound Studio (Per-App Mixer & Audio Routing)
+<p align="center">
+  <img src="docs/screenshots/settings-sound-studio.png" alt="Floew Settings — Sound Studio Per-App Mixer and Device Pickers" width="88%" />
+</p>
+
+### Settings — Ports & Cloudflare Tunnels
+<p align="center">
+  <img src="docs/screenshots/settings-ports-tunnels.png" alt="Floew Settings — Ports Inspector and Cloudflare Tunnels" width="88%" />
+</p>
+
+### Settings — Menu Bar Customizer & Live Preview
+<p align="center">
+  <img src="docs/screenshots/settings-menu-bar.png" alt="Floew Settings — Menu Bar Tab Ordering and Live Preview" width="88%" />
+</p>
 
 ### Settings — Fast Launch & Window Position Memory
 <p align="center">
