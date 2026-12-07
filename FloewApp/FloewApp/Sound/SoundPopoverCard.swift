@@ -126,6 +126,10 @@ struct FloewVolumeSlider: View {
         .onHover { hovering in
             isHovering = hovering
         }
+        .onDisappear {
+            dragValue = nil
+            isDragging = false
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityTitle))
         .accessibilityValue(Text("\(Int((displayedValue * 100).rounded()))%"))
@@ -640,13 +644,15 @@ struct SoundPopoverCard<Controller: SoundStudioManaging>: View {
         let filtered = config.showIdleApps
             ? controller.appEntries
             : controller.appEntries.filter {
-                $0.isPlayingAudio || $0.isBoosted || $0.isMuted || $0.isSolo || $0.isOutputUnavailable
+                $0.isPlayingAudio
+                    || $0.isBoosted
+                    || $0.isMuted
+                    || $0.isSolo
+                    || $0.isOutputUnavailable
+                    || $0.volume < 0.995
+                    || $0.outputDeviceUID != nil
             }
-        return filtered.sorted { lhs, rhs in
-            if lhs.isSolo != rhs.isSolo { return lhs.isSolo }
-            if lhs.isPlayingAudio != rhs.isPlayingAudio { return lhs.isPlayingAudio }
-            return lhs.appName.localizedCaseInsensitiveCompare(rhs.appName) == .orderedAscending
-        }
+        return SoundDSP.sortedApps(filtered)
     }
 
     var body: some View {
@@ -970,7 +976,7 @@ struct SoundPopoverCard<Controller: SoundStudioManaging>: View {
                 }
                 .padding(.vertical, 1)
             }
-            .frame(maxHeight: SoundUI.listMaxHeight)
+            .frame(height: SoundUI.listMaxHeight)
             .scrollBounceBehavior(.basedOnSize)
         } else {
             VStack(spacing: 6) {

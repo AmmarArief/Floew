@@ -86,7 +86,9 @@ public enum SoundDSP {
     @inline(__always)
     private static func displayRank(_ app: AppAudioEntry) -> Int {
         if app.isPlayingAudio { return 0 }
-        if app.isBoosted || app.isMuted || app.isSolo || app.outputDeviceUID != nil { return 1 }
+        if app.isBoosted || app.isMuted || app.isSolo || app.volume < 0.995 || app.outputDeviceUID != nil {
+            return 1
+        }
         return 2
     }
 }

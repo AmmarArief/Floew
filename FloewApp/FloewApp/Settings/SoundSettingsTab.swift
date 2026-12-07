@@ -27,13 +27,15 @@ struct SoundSettingsTab<Controller: SoundStudioManaging>: View {
         let filtered = config.showIdleApps
             ? controller.appEntries
             : controller.appEntries.filter {
-                $0.isPlayingAudio || $0.isBoosted || $0.isMuted || $0.isSolo || $0.isOutputUnavailable
+                $0.isPlayingAudio
+                    || $0.isBoosted
+                    || $0.isMuted
+                    || $0.isSolo
+                    || $0.isOutputUnavailable
+                    || $0.volume < 0.995
+                    || $0.outputDeviceUID != nil
             }
-        return filtered.sorted { lhs, rhs in
-            if lhs.isSolo != rhs.isSolo { return lhs.isSolo }
-            if lhs.isPlayingAudio != rhs.isPlayingAudio { return lhs.isPlayingAudio }
-            return lhs.appName.localizedCaseInsensitiveCompare(rhs.appName) == .orderedAscending
-        }
+        return SoundDSP.sortedApps(filtered)
     }
 
     private var perAppStatus: (title: String, tint: Color) {
@@ -392,7 +394,7 @@ struct SoundSettingsTab<Controller: SoundStudioManaging>: View {
                 }
                 .padding(.vertical, 1)
             }
-            .frame(maxHeight: 420)
+            .frame(height: 420)
             .scrollBounceBehavior(.basedOnSize)
         } else {
             VStack(spacing: 8) {

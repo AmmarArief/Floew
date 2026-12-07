@@ -30,39 +30,66 @@ final class CoreAudioProcessTapEngine {
     }
 
     /// Lock-protected render-thread state. Allocated once per tap, never inside
-    /// the audio callback.
-    private final class TapAudioParams {
-        private struct State {
-            var gain: Float
-            var peak: Float
-        }
-
-        private let lock: OSAllocatedUnfairLock<State>
+    /// the audio callback. Uses `os_unfair_lock_trylock` on the real-time audio
+    /// thread so render callbacks never block on main-thread UI updates.
+    private final class TapAudioParams: @unchecked Sendable {
+        private let lock: UnsafeMutablePointer<os_unfair_lock_s>
+        private var _gain: Float
+        private var _lastRenderGain: Float
+        private var _peak: Float = 0
 
         init(gain: Float) {
-            self.lock = OSAllocatedUnfairLock(initialState: State(gain: gain, peak: 0))
+            self.lock = .allocate(capacity: 1)
+            self.lock.initialize(to: os_unfair_lock_s())
+            self._gain = gain
+            self._lastRenderGain = gain
         }
 
+        deinit {
+            lock.deinitialize(count: 1)
+            lock.deallocate()
+        }
+
+        /// Main-thread accessor for inspecting the configured linear gain.
         var gain: Float {
-            lock.withLock { $0.gain }
+            os_unfair_lock_lock(lock)
+            let value = _gain
+            os_unfair_lock_unlock(lock)
+            return value
+        }
+
+        /// Real-time audio thread accessor: tries the unfair lock without waiting
+        /// and falls back to the last observed gain if contended.
+        func renderGain() -> Float {
+            if os_unfair_lock_trylock(lock) {
+                let value = _gain
+                os_unfair_lock_unlock(lock)
+                _lastRenderGain = value
+                return value
+            }
+            return _lastRenderGain
         }
 
         func setGain(_ gain: Float) {
-            lock.withLock { $0.gain = gain }
+            os_unfair_lock_lock(lock)
+            _gain = gain
+            os_unfair_lock_unlock(lock)
         }
 
+        /// Real-time audio thread publisher: drops the peak sample if contended
+        /// rather than blocking the IOProc thread.
         func publishPeak(_ value: Float) {
-            lock.withLock { state in
-                if value > state.peak { state.peak = value }
-            }
+            guard os_unfair_lock_trylock(lock) else { return }
+            if value > _peak { _peak = value }
+            os_unfair_lock_unlock(lock)
         }
 
         func consumePeak(decay: Float) -> Float {
-            lock.withLock { state in
-                let value = state.peak
-                state.peak = value * decay
-                return value
-            }
+            os_unfair_lock_lock(lock)
+            let value = _peak
+            _peak = value * decay
+            os_unfair_lock_unlock(lock)
+            return value
         }
     }
 
@@ -347,13 +374,13 @@ final class CoreAudioProcessTapEngine {
             mElement: kAudioObjectPropertyElementMain
         )
         guard AudioObjectHasProperty(objectID, &address) else { return nil }
-        var value: CFString = "" as CFString
-        var size = UInt32(MemoryLayout<CFString>.size)
-        let status = withUnsafeMutablePointer(to: &value) { pointer in
+        var raw: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &raw) { pointer in
             AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer)
         }
-        guard status == noErr else { return nil }
-        return value as String
+        guard status == noErr, let cfString = raw?.takeRetainedValue() else { return nil }
+        return cfString as String
     }
 
     // MARK: - Real-time render
@@ -366,7 +393,7 @@ final class CoreAudioProcessTapEngine {
         inOutputData: UnsafeMutablePointer<AudioBufferList>,
         params: TapAudioParams
     ) {
-        let gain = params.gain
+        let gain = params.renderGain()
         let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
         let output = UnsafeMutableAudioBufferListPointer(inOutputData)
         var peak: Float = 0
@@ -435,15 +462,22 @@ final class CoreAudioProcessTapEngine {
             for frame in 0..<frames {
                 for channel in 0..<outChannels {
                     let inputIndex = min(channel, input.count - 1)
-                    guard let inData = input[inputIndex].mData else { continue }
+                    guard let inData = input[inputIndex].mData else {
+                        outSamples[frame * outChannels + channel] = 0
+                        continue
+                    }
                     let inSamples = inData.assumingMemoryBound(to: Float.self)
                     let inCapacity = Int(input[inputIndex].mDataByteSize) / MemoryLayout<Float>.size
-                    guard frame < inCapacity else { continue }
+                    guard frame < inCapacity else {
+                        outSamples[frame * outChannels + channel] = 0
+                        continue
+                    }
                     let processed = SoundDSP.softLimitedSample(inSamples[frame], gain: gain)
                     outSamples[frame * outChannels + channel] = processed
                     peak = max(peak, abs(processed))
                 }
             }
+            zeroTail(output: outSamples, start: frames * outChannels, capacity: outCapacity)
         } else {
             for index in 0..<output.count {
                 guard let data = output[index].mData else { continue }

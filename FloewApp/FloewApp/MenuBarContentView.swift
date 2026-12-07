@@ -8,55 +8,7 @@ struct MenuBarContentView: View {
     /// High-contrast cobalt accent for solid active pills (keeps WCAG AA >5.5:1 with white text).
     fileprivate static let activePillBlue = Color(red: 0.145, green: 0.455, blue: 0.955)
 
-    fileprivate enum MenuTab: String, CaseIterable, Identifiable {
-        case fastLaunch
-        case layouts
-        case awake
-        case ports
-        case controls
-
-        var id: String { rawValue }
-
-        var icon: String {
-            switch self {
-            case .fastLaunch: return "play.square.stack.fill"
-            case .layouts:    return "rectangle.split.2x2"
-            case .awake:      return "sun.max.fill"
-            case .ports:      return "network"
-            case .controls:   return "switch.2"
-            }
-        }
-
-        func label(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("Launch", id: "Launch")
-            case .layouts:    return lang.t("Layouts", id: "Layout")
-            case .awake:      return lang.t("Awake", id: "Awake")
-            case .ports:      return lang.t("Ports", id: "Port")
-            case .controls:   return lang.t("Controls", id: "Kontrol")
-            }
-        }
-
-        func tooltip(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("Fast Launch presets", id: "Preset Fast Launch")
-            case .layouts:    return lang.t("Window Layouts", id: "Tata Letak Jendela")
-            case .awake:      return lang.t("Keep Awake", id: "Keep Awake")
-            case .ports:      return lang.t("Local Ports & Cloudflare Tunnels", id: "Port Lokal & Cloudflare Tunnels")
-            case .controls:   return lang.t("Quick Controls", id: "Kontrol Cepat")
-            }
-        }
-
-        func sectionTitle(in lang: AppLanguage) -> String {
-            switch self {
-            case .fastLaunch: return lang.t("FAST LAUNCH", id: "FAST LAUNCH")
-            case .layouts:    return lang.t("WINDOW LAYOUTS", id: "TATA LETAK JENDELA")
-            case .awake:      return lang.t("KEEP AWAKE", id: "KEEP AWAKE")
-            case .ports:      return lang.t("PORTS & TUNNELS", id: "PORT & TUNNEL")
-            case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
-            }
-        }
-    }
+    fileprivate typealias MenuTab = MenuBarFeatureTab
 
     // Observe stores & coordinator directly rather than via @EnvironmentObject.
     // MenuBarExtra's window content does not reliably re-subscribe to @Published
@@ -69,21 +21,56 @@ struct MenuBarContentView: View {
     @ObservedObject var layoutStore: LayoutStoreViewModel
     @ObservedObject var settingsStore: SettingsStoreViewModel
     @ObservedObject var keepAwakeController: KeepAwakeController
+    @ObservedObject var soundStudioController: SoundStudioController
     @ObservedObject var portManager: PortManager
     @ObservedObject var starPrompt: StarPromptTracker
-    var onClose: () -> Void = {}
-    var onPreferredHeightChange: (CGFloat) -> Void = { _ in }
+    var onClose: () -> Void
+    var onPreferredHeightChange: (CGFloat) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selectedTab: MenuTab = .fastLaunch
+    @State private var selectedTab: MenuTab
     @State private var hoveredTab: MenuTab?
     @State private var tabTransitionDirection: Double = 1
     @State private var tabHeights: [MenuTab: CGFloat] = [:]
     @State private var inspectedPresetID: UUID?
+    @State private var expandedAppLists: Set<UUID> = []
     @State private var showLayoutOptions: Bool = false
     @Namespace private var tabIndicatorNS
     @Namespace private var tabHoverNS
+
+    init(
+        coordinator: Coordinator,
+        updateChecker: UpdateChecker,
+        updateInstaller: UpdateInstaller,
+        workspaceStore: WorkspaceStoreViewModel,
+        layoutStore: LayoutStoreViewModel,
+        settingsStore: SettingsStoreViewModel,
+        keepAwakeController: KeepAwakeController,
+        soundStudioController: SoundStudioController,
+        portManager: PortManager,
+        starPrompt: StarPromptTracker,
+        onClose: @escaping () -> Void = {},
+        onPreferredHeightChange: @escaping (CGFloat) -> Void = { _ in }
+    ) {
+        self.coordinator = coordinator
+        self.updateChecker = updateChecker
+        self.updateInstaller = updateInstaller
+        self.workspaceStore = workspaceStore
+        self.layoutStore = layoutStore
+        self.settingsStore = settingsStore
+        self.keepAwakeController = keepAwakeController
+        self.soundStudioController = soundStudioController
+        self.portManager = portManager
+        self.starPrompt = starPrompt
+        self.onClose = onClose
+        self.onPreferredHeightChange = onPreferredHeightChange
+        self._selectedTab = State(initialValue: settingsStore.menuBar.visibleTabs.first ?? .fastLaunch)
+    }
+
+    private var visibleTabs: [MenuTab] {
+        settingsStore.menuBar.visibleTabs
+    }
 
     private static let maxTabStageHeight: CGFloat = 560
 
@@ -104,7 +91,7 @@ struct MenuBarContentView: View {
     }
 
     private var selectedTabIndex: Int {
-        MenuTab.allCases.firstIndex(of: selectedTab) ?? 0
+        visibleTabs.firstIndex(of: selectedTab) ?? 0
     }
 
     private var lang: AppLanguage { settingsStore.language }
@@ -189,41 +176,13 @@ struct MenuBarContentView: View {
             GeometryReader { geo in
                 let pageWidth = geo.size.width
                 HStack(alignment: .top, spacing: 0) {
-                    tabPage(tab: .fastLaunch, width: pageWidth) {
-                        fastLaunchCard
-                    }
-                    tabPage(tab: .layouts, width: pageWidth) {
-                        layoutsCard
-                    }
-                    tabPage(tab: .awake, width: pageWidth) {
-                        KeepAwakePopoverCard(
-                            controller: keepAwakeController,
-                            config: keepAwakeBinding,
-                            language: lang,
-                            onOpenSettings: {
-                                closePanel()
-                                appDelegate.openSettings(tab: .keepAwake)
-                            }
-                        )
-                    }
-                    tabPage(tab: .ports, width: pageWidth) {
-                        PortsPopoverCard(
-                            controller: portManager,
-                            config: portsBinding,
-                            language: lang,
-                            isVisibleTab: selectedTab == .ports,
-                            onOpenSettings: {
-                                closePanel()
-                                appDelegate.openSettings(tab: .ports)
-                            }
-                        )
-                    }
-                    tabPage(tab: .controls, width: pageWidth) {
-                        controlsCard
+                    ForEach(visibleTabs) { tab in
+                        tabView(for: tab, width: pageWidth)
                     }
                 }
                 .offset(x: -CGFloat(selectedTabIndex) * pageWidth)
                 .animation(reduceMotion ? nil : tabSpring, value: selectedTab)
+                .animation(reduceMotion ? nil : tabSpring, value: visibleTabs)
             }
             .frame(height: activeTabStageHeight)
             .clipped()
@@ -232,11 +191,72 @@ struct MenuBarContentView: View {
                     tabHeights = heights
                 }
             }
+            .onChange(of: visibleTabs) { _, tabs in
+                if !tabs.contains(selectedTab) {
+                    selectedTab = tabs.first ?? .fastLaunch
+                }
+            }
             .animation(reduceMotion ? nil : tabSpring, value: activeTabStageHeight)
 
             bottomActionBar
         }
         .padding(11)
+    }
+
+    @ViewBuilder
+    private func tabView(for tab: MenuTab, width: CGFloat) -> some View {
+        switch tab {
+        case .fastLaunch:
+            tabPage(tab: .fastLaunch, width: width) {
+                fastLaunchCard
+            }
+        case .layouts:
+            tabPage(tab: .layouts, width: width) {
+                layoutsCard
+            }
+        case .awake:
+            tabPage(tab: .awake, width: width) {
+                KeepAwakePopoverCard(
+                    controller: keepAwakeController,
+                    config: keepAwakeBinding,
+                    language: lang,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .keepAwake)
+                    }
+                )
+            }
+        case .sound:
+            tabPage(tab: .sound, width: width) {
+                SoundPopoverCard(
+                    controller: soundStudioController,
+                    config: soundBinding,
+                    language: lang,
+                    isVisibleTab: selectedTab == .sound,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .sound)
+                    }
+                )
+            }
+        case .ports:
+            tabPage(tab: .ports, width: width) {
+                PortsPopoverCard(
+                    controller: portManager,
+                    config: portsBinding,
+                    language: lang,
+                    isVisibleTab: selectedTab == .ports,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .ports)
+                    }
+                )
+            }
+        case .controls:
+            tabPage(tab: .controls, width: width) {
+                controlsCard
+            }
+        }
     }
 
     @ViewBuilder
@@ -305,22 +325,20 @@ struct MenuBarContentView: View {
     }
 
     private var tabBar: some View {
-        let allTabs = MenuTab.allCases
+        let allTabs = visibleTabs
         return HStack(spacing: 3) {
             ForEach(Array(allTabs.enumerated()), id: \.element.id) { index, tab in
-                let align: Alignment = index == 0 ? .leading : (index == allTabs.count - 1 ? .trailing : .center)
+                let align: Alignment = allTabs.count == 1
+                    ? .center
+                    : (index == 0 ? .leading : (index == allTabs.count - 1 ? .trailing : .center))
                 TabBarSegmentButton(
-                    systemName: tab.icon,
-                    label: tab.label(in: lang),
-                    tooltip: tab.tooltip(in: lang),
+                    systemName: tab.symbolName,
+                    label: tab.shortLabel(in: lang),
+                    tooltip: tab.title(in: lang),
                     tooltipAlignment: align,
                     isSelected: selectedTab == tab,
                     isHovered: hoveredTab == tab,
-                    activeDotColor: tab == .awake && keepAwakeController.isActive
-                        ? settingsStore.keepAwake.activeIconColor.swiftUIColor
-                        : (tab == .ports && portManager.activeTunnelCount > 0
-                            ? Color(red: 0.20, green: 0.80, blue: 0.48)
-                            : nil),
+                    activeDotColor: activeDotColor(for: tab),
                     namespace: tabIndicatorNS,
                     hoverNamespace: tabHoverNS,
                     onHoverChanged: { isOver in
@@ -352,6 +370,21 @@ struct MenuBarContentView: View {
                 .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
         )
         .zIndex(20)
+    }
+
+    private func activeDotColor(for tab: MenuTab) -> Color? {
+        switch tab {
+        case .awake where keepAwakeController.isActive:
+            return settingsStore.keepAwake.activeIconColor.swiftUIColor
+        case .sound where soundStudioController.hasActiveAudioActivity:
+            return soundStudioController.soloedBundleID != nil
+                ? Color(red: 0.96, green: 0.62, blue: 0.16)
+                : Self.activePillBlue
+        case .ports where portManager.activeTunnelCount > 0:
+            return Color(red: 0.20, green: 0.80, blue: 0.48)
+        default:
+            return nil
+        }
     }
 
     // MARK: - Tab 1 (Default): FastLaunch
@@ -524,22 +557,64 @@ struct MenuBarContentView: View {
                         .foregroundStyle(.tertiary)
                         .padding(.vertical, 2)
                 } else {
+                    let maxCollapsed = 5
+                    let isExpanded = expandedAppLists.contains(preset.id)
+                    let hiddenCount = max(0, apps.count - maxCollapsed)
+                    let displayedApps = (isExpanded || hiddenCount == 0) ? apps : Array(apps.prefix(maxCollapsed))
+
                     let appRows = VStack(spacing: 2) {
-                        ForEach(apps) { app in
+                        ForEach(displayedApps) { app in
                             InstalledAppLaunchRow(app: app) {
                                 launchSingleApp(bundleID: app.bundleID)
                             }
                         }
                     }
 
-                    if apps.count > 5 {
+                    if isExpanded && apps.count > 9 {
                         ScrollView(.vertical, showsIndicators: true) {
                             appRows
                                 .padding(.trailing, 2)
                         }
-                        .frame(height: 145)
+                        .frame(height: 224)
                     } else {
                         appRows
+                    }
+
+                    if hiddenCount > 0 {
+                        Button {
+                            withAnimation(tabSpring) {
+                                if isExpanded {
+                                    expandedAppLists.remove(preset.id)
+                                } else {
+                                    expandedAppLists.insert(preset.id)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(
+                                    isExpanded
+                                        ? lang.t("Show less", id: "Tampilkan lebih sedikit")
+                                        : lang.t("Show \(hiddenCount) more", id: "Tampilkan \(hiddenCount) lainnya")
+                                )
+                                .font(.system(size: 10.5, weight: .semibold))
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 8.5, weight: .bold))
+                            }
+                            .foregroundStyle(Self.activePillBlue)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Self.activePillBlue.opacity(0.10))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(Self.activePillBlue.opacity(0.20), lineWidth: 0.75)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
                     }
                 }
             }
@@ -1267,6 +1342,13 @@ struct MenuBarContentView: View {
         Binding(
             get: { settingsStore.ports },
             set: { settingsStore.setPorts($0) }
+        )
+    }
+
+    private var soundBinding: Binding<SoundConfig> {
+        Binding(
+            get: { settingsStore.sound },
+            set: { settingsStore.setSound($0) }
         )
     }
 

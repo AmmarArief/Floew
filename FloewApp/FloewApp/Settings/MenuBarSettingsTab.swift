@@ -159,6 +159,10 @@ struct MenuBarSettingsTab: View {
                 )
             }
         }
+        .onDisappear {
+            draggedTab = nil
+            dropTarget = nil
+        }
     }
 
     private func nudge(_ tab: MenuBarFeatureTab, by delta: Int) {
@@ -265,6 +269,10 @@ private struct MenuBarTabDropDelegate: DropDelegate {
     let setIsTargeted: (Bool) -> Void
     let move: (MenuBarFeatureTab, MenuBarFeatureTab) -> Void
     let finish: () -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        source() != nil
+    }
 
     func dropEntered(info: DropInfo) {
         setIsTargeted(true)

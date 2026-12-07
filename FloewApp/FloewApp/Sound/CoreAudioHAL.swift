@@ -74,9 +74,10 @@ final class CoreAudioHAL {
         return readVolume(device: device, scope: kAudioDevicePropertyScopeOutput)
     }
 
-    func setOutputVolume(_ volume: Double) {
-        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice) else { return }
-        writeVolume(device: device, scope: kAudioDevicePropertyScopeOutput, volume: volume)
+    @discardableResult
+    func setOutputVolume(_ volume: Double) -> Bool {
+        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice) else { return false }
+        return writeVolume(device: device, scope: kAudioDevicePropertyScopeOutput, volume: volume)
     }
 
     func isOutputMuted() -> Bool? {
@@ -84,9 +85,10 @@ final class CoreAudioHAL {
         return readMute(device: device, scope: kAudioDevicePropertyScopeOutput)
     }
 
-    func setOutputMuted(_ muted: Bool) {
-        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice) else { return }
-        writeMute(device: device, scope: kAudioDevicePropertyScopeOutput, muted: muted)
+    @discardableResult
+    func setOutputMuted(_ muted: Bool) -> Bool {
+        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice) else { return false }
+        return writeMute(device: device, scope: kAudioDevicePropertyScopeOutput, muted: muted)
     }
 
     // MARK: - Input volume & mute
@@ -96,9 +98,10 @@ final class CoreAudioHAL {
         return readVolume(device: device, scope: kAudioDevicePropertyScopeInput)
     }
 
-    func setInputVolume(_ volume: Double) {
-        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice) else { return }
-        writeVolume(device: device, scope: kAudioDevicePropertyScopeInput, volume: volume)
+    @discardableResult
+    func setInputVolume(_ volume: Double) -> Bool {
+        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice) else { return false }
+        return writeVolume(device: device, scope: kAudioDevicePropertyScopeInput, volume: volume)
     }
 
     func isInputMuted() -> Bool? {
@@ -106,9 +109,10 @@ final class CoreAudioHAL {
         return readMute(device: device, scope: kAudioDevicePropertyScopeInput)
     }
 
-    func setInputMuted(_ muted: Bool) {
-        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice) else { return }
-        writeMute(device: device, scope: kAudioDevicePropertyScopeInput, muted: muted)
+    @discardableResult
+    func setInputMuted(_ muted: Bool) -> Bool {
+        guard let device = defaultDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice) else { return false }
+        return writeMute(device: device, scope: kAudioDevicePropertyScopeInput, muted: muted)
     }
 
     // MARK: - macOS 14.2+ audio-producing processes
@@ -156,12 +160,15 @@ final class CoreAudioHAL {
     func startListening(onChange: @escaping () -> Void) {
         guard listeners.isEmpty else { return }
         self.onChange = onChange
-        let selectors: [AudioObjectPropertySelector] = [
+        var selectors: [AudioObjectPropertySelector] = [
             kAudioHardwarePropertyDevices,
             kAudioHardwarePropertyDefaultOutputDevice,
             kAudioHardwarePropertyDefaultSystemOutputDevice,
             kAudioHardwarePropertyDefaultInputDevice,
         ]
+        if #available(macOS 14.2, *) {
+            selectors.append(kAudioHardwarePropertyProcessObjectList)
+        }
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.onChange?()
         }
@@ -483,12 +490,12 @@ final class CoreAudioHAL {
     private func stringProperty(objectID: AudioObjectID, selector: AudioObjectPropertySelector) -> String? {
         var address = propertyAddress(selector)
         guard AudioObjectHasProperty(objectID, &address) else { return nil }
-        var value: CFString = "" as CFString
-        var size = UInt32(MemoryLayout<CFString>.size)
-        let status = withUnsafeMutablePointer(to: &value) { pointer in
+        var raw: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &raw) { pointer in
             AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer)
         }
-        guard status == noErr else { return nil }
-        return value as String
+        guard status == noErr, let cfString = raw?.takeRetainedValue() else { return nil }
+        return cfString as String
     }
 }

@@ -22,6 +22,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let layoutStore: LayoutStoreViewModel
     private let settingsStore: SettingsStoreViewModel
     private let keepAwakeController: KeepAwakeController
+    private let soundStudioController: SoundStudioController
     private let portManager: PortManager
     private let starPrompt: StarPromptTracker
     private let updateChecker: UpdateChecker
@@ -33,26 +34,31 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     nonisolated(unsafe) private var localKeyMonitor: Any?
 
     private var lastPresentation: StatusPresentation?
-    private var cachedBaseImages: [KeepAwakeIconStyle: NSImage] = [:]
+    private var cachedBaseImages: [StatusIconSource: NSImage] = [:]
     private var cachedTintedImages: [TintedImageKey: NSImage] = [:]
 
     private static let updateRed = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1.0)
     private static let floewIconSize = NSSize(width: 26, height: 18)
     private static let symbolIconSize = NSSize(width: 18, height: 18)
 
+    private enum StatusIconSource: Hashable {
+        case floew
+        case sfSymbol(String)
+    }
+
     /// Everything that decides how the status item looks. Recomputed on each
     /// publisher event and compared, so unchanged state never re-rasterizes
     /// the icon or rewrites the button title.
     private struct StatusPresentation: Equatable {
         let badgeText: String?
-        let style: KeepAwakeIconStyle
+        let source: StatusIconSource
         let tint: NSColor?
         let toolTip: String
         let squareLength: Bool
     }
 
     private struct TintedImageKey: Hashable {
-        let style: KeepAwakeIconStyle
+        let source: StatusIconSource
         let redComponent: Double
         let greenComponent: Double
         let blueComponent: Double
@@ -68,6 +74,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         layoutStore: LayoutStoreViewModel,
         settingsStore: SettingsStoreViewModel,
         keepAwakeController: KeepAwakeController,
+        soundStudioController: SoundStudioController,
         portManager: PortManager,
         starPrompt: StarPromptTracker,
         updateChecker: UpdateChecker,
@@ -81,6 +88,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         self.layoutStore = layoutStore
         self.settingsStore = settingsStore
         self.keepAwakeController = keepAwakeController
+        self.soundStudioController = soundStudioController
         self.portManager = portManager
         self.starPrompt = starPrompt
         self.updateChecker = updateChecker
@@ -129,6 +137,13 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         .receive(on: DispatchQueue.main)
         .sink { _ in refreshStatus() }
         .store(in: &statusIconCancellables)
+
+        settingsStore.$menuBar
+            .map(\.menuBarIconSymbol)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in refreshStatus() }
+            .store(in: &statusIconCancellables)
 
         popover.appearance = settingsStore.general.appearance.nsAppearance
         settingsStore.$general
@@ -226,6 +241,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 layoutStore: layoutStore,
                 settingsStore: settingsStore,
                 keepAwakeController: keepAwakeController,
+                soundStudioController: soundStudioController,
                 portManager: portManager,
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
@@ -238,6 +254,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(coordinator)
             .environmentObject(appDelegate)
             .environmentObject(keepAwakeController)
+            .environmentObject(soundStudioController)
             .environmentObject(portManager)
             .environmentObject(updateChecker)
             .environmentObject(updateInstaller)
@@ -274,15 +291,22 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let badgeText = keepAwakeConfig.showRemainingTimeInMenuBar ? keepAwakeController.menuBarBadgeText : nil
         let hasBadge = !(badgeText?.isEmpty ?? true)
 
-        let style: KeepAwakeIconStyle
+        let idleSource: StatusIconSource = {
+            if let customSymbol = settingsStore.menuBar.menuBarIconSymbol {
+                return .sfSymbol(customSymbol)
+            }
+            return .floew
+        }()
+
+        let source: StatusIconSource
         let tint: NSColor?
         let toolTip: String
         if let version = availableVersion, !isInstalling {
-            style = .floew
+            source = idleSource
             tint = Self.updateRed
             toolTip = "Floew — Update v\(version) available"
         } else if keepAwakeRunning {
-            style = keepAwakeConfig.activeIconStyle
+            source = keepAwakeConfig.activeIconStyle.symbolName.map(StatusIconSource.sfSymbol) ?? .floew
             let rgb = keepAwakeConfig.activeIconColor.rgb
             tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
             if let badge = keepAwakeController.menuBarBadgeText {
@@ -291,7 +315,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 toolTip = "Floew — Keep Awake"
             }
         } else {
-            style = .floew
+            source = idleSource
             tint = nil
             if isInstalling {
                 toolTip = "Floew — Updating…"
@@ -302,10 +326,10 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
 
         let presentation = StatusPresentation(
             badgeText: hasBadge ? badgeText : nil,
-            style: style,
+            source: source,
             tint: tint,
             toolTip: toolTip,
-            squareLength: !(hasBadge || style == .floew)
+            squareLength: !(hasBadge || source == .floew)
         )
         guard presentation != lastPresentation else { return }
         lastPresentation = presentation
@@ -323,16 +347,31 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             button.imagePosition = .imageOnly
         }
 
-        let targetSize = (style == .floew) ? Self.floewIconSize : Self.symbolIconSize
-        statusItem.length = presentation.squareLength ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        let base = statusBaseImage(source: source)
+        let targetSize: NSSize
+        if source == .floew {
+            targetSize = Self.floewIconSize
+        } else if let baseSize = base?.size, baseSize.width > 0, baseSize.height > 0 {
+            let scale = min(Self.symbolIconSize.height / baseSize.height, 1.25)
+            targetSize = NSSize(
+                width: max(ceil(baseSize.width * scale), Self.symbolIconSize.width),
+                height: Self.symbolIconSize.height
+            )
+        } else {
+            targetSize = Self.symbolIconSize
+        }
+        let useSquareLength = presentation.squareLength && targetSize.width <= Self.symbolIconSize.width
+        statusItem.length = useSquareLength ? NSStatusItem.squareLength : NSStatusItem.variableLength
 
         if let tint {
-            if let tinted = tintedStatusImage(style: style, tint: tint, size: targetSize) {
+            if let tinted = tintedStatusImage(source: source, tint: tint, size: targetSize) {
                 button.image = tinted
             }
-        } else if let source = statusBaseImage(style: .floew) {
-            let copy = source.copy() as? NSImage ?? source
-            copy.size = targetSize
+        } else if let base {
+            let copy = base.copy() as? NSImage ?? base
+            if source == .floew {
+                copy.size = Self.floewIconSize
+            }
             copy.isTemplate = true
             button.image = copy
         }
@@ -340,26 +379,30 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         button.toolTip = presentation.toolTip
     }
 
-    private func statusBaseImage(style: KeepAwakeIconStyle) -> NSImage? {
-        if let cached = cachedBaseImages[style] { return cached }
+    private func statusBaseImage(source: StatusIconSource) -> NSImage? {
+        if let cached = cachedBaseImages[source] { return cached }
         let image: NSImage?
-        if let symbolName = style.symbolName,
-           let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Floew Keep Awake") {
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-            image = symbol.withSymbolConfiguration(config) ?? symbol
-        } else {
+        switch source {
+        case .floew:
             image = NSImage(named: "MenuBarIcon")
                 ?? NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Floew")
+        case .sfSymbol(let symbolName):
+            if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Floew") {
+                let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+                image = symbol.withSymbolConfiguration(config) ?? symbol
+            } else {
+                image = NSImage(named: "MenuBarIcon")
+            }
         }
-        if let image { cachedBaseImages[style] = image }
+        if let image { cachedBaseImages[source] = image }
         return image
     }
 
-    private func tintedStatusImage(style: KeepAwakeIconStyle, tint: NSColor, size: NSSize) -> NSImage? {
-        guard let source = statusBaseImage(style: style) else { return nil }
+    private func tintedStatusImage(source: StatusIconSource, tint: NSColor, size: NSSize) -> NSImage? {
+        guard let base = statusBaseImage(source: source) else { return nil }
         let color = tint.usingColorSpace(.sRGB) ?? tint
         let key = TintedImageKey(
-            style: style,
+            source: source,
             redComponent: Double(color.redComponent),
             greenComponent: Double(color.greenComponent),
             blueComponent: Double(color.blueComponent),
@@ -368,8 +411,21 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             height: Double(size.height)
         )
         if let cached = cachedTintedImages[key] { return cached }
+        let drawRect: NSRect
+        if source == .floew || base.size.width <= 0 || base.size.height <= 0 {
+            drawRect = NSRect(origin: .zero, size: size)
+        } else {
+            let scale = min(size.width / base.size.width, size.height / base.size.height)
+            let drawSize = NSSize(width: base.size.width * scale, height: base.size.height * scale)
+            drawRect = NSRect(
+                x: (size.width - drawSize.width) / 2,
+                y: (size.height - drawSize.height) / 2,
+                width: drawSize.width,
+                height: drawSize.height
+            )
+        }
         let tinted = NSImage(size: size, flipped: false) { rect in
-            source.draw(in: rect)
+            base.draw(in: drawRect)
             color.set()
             rect.fill(using: .sourceAtop)
             return true

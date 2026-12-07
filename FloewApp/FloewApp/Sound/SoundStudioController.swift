@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreAudio
 import FloewCore
+import class FloewCore.Cancellable
 import Foundation
 
 /// Observable controller behind Floew's Sound Studio.
@@ -38,6 +39,12 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     @Published var isObservingLevels = false {
         didSet {
             guard oldValue != isObservingLevels else { return }
+            if isObservingLevels, !hasAudioCapturePermission,
+               #available(macOS 14.2, *), let engine = tapEngine as? CoreAudioProcessTapEngine,
+               engine.probePermission() {
+                hasAudioCapturePermission = true
+                lastError = nil
+            }
             updateLevelTimer()
         }
     }
@@ -54,7 +61,10 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     private var availableOutputUIDs: Set<String> = []
     private var levelTimer: Timer?
     private var levelTick = 0
+    private var launchObserver: NSObjectProtocol?
     private var terminationObserver: NSObjectProtocol?
+    private var settingsToken: Cancellable?
+    private var isApplyingSelfPersist = false
     private var persistWorkItem: DispatchWorkItem?
 
     // MARK: - Init
@@ -110,26 +120,38 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
 
     func setMasterVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
-        masterVolume = clamped
-        hal.setOutputVolume(clamped)
+        if hal.setOutputVolume(clamped) {
+            masterVolume = clamped
+        } else if let actual = hal.outputVolume() {
+            masterVolume = actual
+        }
     }
 
     func toggleMasterMute() {
         let next = !isMasterMuted
-        isMasterMuted = next
-        hal.setOutputMuted(next)
+        if hal.setOutputMuted(next) {
+            isMasterMuted = next
+        } else if let actual = hal.isOutputMuted() {
+            isMasterMuted = actual
+        }
     }
 
     func setInputVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
-        inputVolume = clamped
-        hal.setInputVolume(clamped)
+        if hal.setInputVolume(clamped) {
+            inputVolume = clamped
+        } else if let actual = hal.inputVolume() {
+            inputVolume = actual
+        }
     }
 
     func toggleInputMute() {
         let next = !isInputMuted
-        isInputMuted = next
-        hal.setInputMuted(next)
+        if hal.setInputMuted(next) {
+            isInputMuted = next
+        } else if let actual = hal.isInputMuted() {
+            isInputMuted = actual
+        }
     }
 
     // MARK: - Permission
@@ -241,6 +263,12 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
             persistSound()
         }
         hal.stop()
+        settingsToken?.cancel()
+        settingsToken = nil
+        if let observer = launchObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            launchObserver = nil
+        }
         if let observer = terminationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             terminationObserver = nil
@@ -259,6 +287,15 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
                 self?.handleHardwareDevicesChanged()
             }
         }
+        launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reloadApps()
+            }
+        }
         terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification,
             object: nil,
@@ -268,6 +305,25 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
                 self?.handleTerminatedApplication(notification)
             }
         }
+        settingsToken = settingsStore.onChange { [weak self] in
+            MainActor.assumeIsolated {
+                self?.handleExternalSettingsChanged()
+            }
+        }
+    }
+
+    private func handleExternalSettingsChanged() {
+        guard !isApplyingSelfPersist else { return }
+        var updated = settingsStore.sound
+        let cap = updated.maxVolumeMultiplier
+        for (bundleID, pref) in updated.perAppPreferences where pref.volume > cap {
+            var clamped = pref
+            clamped.volume = cap
+            updated.perAppPreferences[bundleID] = clamped
+        }
+        guard updated != soundConfig else { return }
+        soundConfig = updated
+        reloadApps()
     }
 
     private func handleHardwareDevicesChanged() {
@@ -363,13 +419,12 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     private func syncTaps(_ engine: CoreAudioProcessTapEngine) {
         var activeBundleIDs = Set<String>()
         for entry in appEntries {
-            let needsTap = entry.isPlayingAudio
-                && (isObservingLevels
-                    || entry.isMuted
-                    || entry.isBoosted
-                    || entry.volume < 0.995
-                    || entry.outputDeviceUID != nil
-                    || soloedBundleID != nil)
+            let hasCustomState = entry.isMuted
+                || entry.isBoosted
+                || entry.volume < 0.995
+                || entry.outputDeviceUID != nil
+                || soloedBundleID != nil
+            let needsTap = hasCustomState || (entry.isPlayingAudio && isObservingLevels)
             guard needsTap, let processIDs = processIDsByBundleID[entry.bundleID], !processIDs.isEmpty else {
                 continue
             }
@@ -394,9 +449,14 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
         for bundleID in engine.activeBundleIDs where !activeBundleIDs.contains(bundleID) {
             engine.removeTap(bundleID: bundleID)
         }
+        let wasMissingPermission = !hasAudioCapturePermission
         hasAudioCapturePermission = engine.hasPermission
         if let engineError = engine.lastError {
-            lastError = engineError
+            if engine.hasPermission {
+                lastError = engineError
+            }
+        } else if engine.hasPermission && wasMissingPermission {
+            lastError = nil
         }
     }
 
@@ -462,6 +522,8 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
 
     private func persistSound() {
         persistWorkItem = nil
+        isApplyingSelfPersist = true
+        defer { isApplyingSelfPersist = false }
         do {
             try settingsStore.setSound(soundConfig)
         } catch {

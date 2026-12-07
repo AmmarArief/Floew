@@ -322,4 +322,68 @@ final class MenuBarConfigTests: XCTestCase {
         let blank = MenuBarConfig(menuBarIconSymbol: "   ")
         XCTAssertNil(blank.menuBarIconSymbol)
     }
+
+    func testMenuBarMovingNegativeIndexClampsAndBoundaryNudgingIsNoOp() {
+        var config = MenuBarConfig(
+            tabOrder: [.fastLaunch, .layouts, .awake, .sound, .ports, .controls],
+            enabledTabs: [.fastLaunch, .sound]
+        )
+        config = config.moving(tab: .sound, to: -5)
+        XCTAssertEqual(config.tabOrder.first, .sound)
+        XCTAssertEqual(config.visibleTabs, [.sound, .fastLaunch])
+
+        // Boundary nudges at the first and last indices are no-ops.
+        let beforeBoundaryNudge = config
+        config = config.nudging(tab: .sound, by: -1)
+        XCTAssertEqual(config, beforeBoundaryNudge)
+        config = config.nudging(tab: .controls, by: 1)
+        XCTAssertEqual(config, beforeBoundaryNudge)
+    }
+
+    func testSettingsStoreSetMenuBarRoundTripAndNonEmptyFallback() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("floew-menubar-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fileURL = dir.appendingPathComponent("settings.json")
+        let store = try SettingsStore(fileURL: fileURL)
+        try store.setMenuBar(MenuBarConfig(
+            tabOrder: [.sound, .fastLaunch, .layouts, .awake, .ports, .controls],
+            enabledTabs: [],
+            menuBarIconSymbol: "waveform"
+        ))
+
+        let reloaded = try SettingsStore(fileURL: fileURL)
+        // At least one tab remains enabled and custom order/icon persist.
+        XCTAssertFalse(reloaded.menuBar.enabledTabs.isEmpty)
+        XCTAssertEqual(reloaded.menuBar.tabOrder.first, .sound)
+        XCTAssertEqual(reloaded.menuBar.menuBarIconSymbol, "waveform")
+    }
+
+    func testSortedAppsPlacesCustomizedStatesInRankOneAndHandlesNaNMultiplier() {
+        let idle = AppAudioEntry(bundleID: "com.test.idle", pid: 10, appName: "ZedIdle")
+        let muted = AppAudioEntry(bundleID: "com.test.muted", pid: 11, appName: "MutedApp", isMuted: true)
+        let solo = AppAudioEntry(bundleID: "com.test.solo", pid: 12, appName: "SoloApp", isSolo: true)
+        let routed = AppAudioEntry(bundleID: "com.test.routed", pid: 13, appName: "RoutedApp", outputDeviceUID: "dac-1")
+        let attenuated = AppAudioEntry(bundleID: "com.test.low", pid: 14, appName: "AttenuatedApp", volume: 0.4)
+        let playing = AppAudioEntry(bundleID: "com.test.playing", pid: 15, appName: "PlayingApp", isPlayingAudio: true)
+
+        let sorted = SoundDSP.sortedApps([idle, attenuated, routed, solo, muted, playing])
+        XCTAssertEqual(sorted.first?.bundleID, "com.test.playing")
+        XCTAssertEqual(sorted.last?.bundleID, "com.test.idle")
+        XCTAssertEqual(
+            Set(sorted.dropFirst().dropLast().map(\.bundleID)),
+            ["com.test.muted", "com.test.solo", "com.test.routed", "com.test.low"]
+        )
+
+        XCTAssertEqual(
+            SoundDSP.effectiveGain(volume: 1.5, isMuted: false, isSoloedByOther: false, maxMultiplier: .nan),
+            0.0
+        )
+        XCTAssertEqual(
+            SoundDSP.effectiveGain(volume: 1.5, isMuted: false, isSoloedByOther: false, maxMultiplier: -2.0),
+            0.0
+        )
+    }
 }
