@@ -265,7 +265,8 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
     }
 
     private func agentRow(_ entry: RadarAgentEntry) -> some View {
-        HStack(spacing: 6) {
+        let isReady = controller.readyAgentPIDs.contains(entry.pid)
+        return HStack(spacing: 6) {
             Circle()
                 .fill(agentStatusColor(entry.status))
                 .frame(width: 6, height: 6)
@@ -294,6 +295,30 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
             }
 
             Spacer(minLength: 2)
+
+            if isReady {
+                HStack(spacing: 3) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 7.5, weight: .heavy))
+                    Text(lang.t("Ready", id: "Siap"))
+                        .font(.system(size: 9, weight: .semibold))
+                    Button {
+                        controller.acknowledgeReady(pid: entry.pid)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 6.5, weight: .bold))
+                            .padding(1)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(lang.t("Dismiss ready badge", id: "Tutup tanda siap"))
+                }
+                .foregroundStyle(RadarUI.emerald)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2.5)
+                .background(Capsule().fill(RadarUI.emerald.opacity(0.16)))
+                .overlay(Capsule().stroke(RadarUI.emerald.opacity(0.40), lineWidth: 0.75))
+            }
 
             RadarIconButton(
                 symbol: entry.isBellArmed ? "bell.fill" : "bell",
@@ -331,8 +356,18 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
         .frame(height: RadarUI.rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
+                .fill(isReady ? RadarUI.emerald.opacity(0.10) : Color.primary.opacity(0.045))
         )
+        .overlay {
+            if isReady {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(RadarUI.emerald.opacity(0.45), lineWidth: 0.75)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .onTapGesture {
+            if isReady { controller.jumpToAgent(entry) }
+        }
     }
 
     private func agentStatusColor(_ status: RadarAgentStatus) -> Color {

@@ -19,8 +19,31 @@ final class RadarManager: ObservableObject, RadarManaging {
     @Published private(set) var isScanningCaches = false
     @Published private(set) var lastError: String?
     @Published private(set) var isNotificationPermissionDenied = false
+    @Published private(set) var readyAgentPIDs: Set<Int32> = []
 
     var armedBellCount: Int { armedBells.count }
+
+    var readyAgentCount: Int { readyAgentPIDs.count }
+
+    var readyAgentSummary: String? {
+        let ready = agents.filter { readyAgentPIDs.contains($0.pid) }
+        switch ready.count {
+        case 0:
+            return nil
+        case 1:
+            let title = ready[0].displayTitle
+            return settingsStore.language.t(
+                "\(title) ready for review",
+                id: "\(title) siap dicek"
+            )
+        default:
+            let count = ready.count
+            return settingsStore.language.t(
+                "\(count) agents ready for review",
+                id: "\(count) agen siap dicek"
+            )
+        }
+    }
 
     /// Injected by `AppDelegate` so finished builds or settled agents post a
     /// native macOS notification via `NotificationHelper`.
@@ -128,6 +151,10 @@ final class RadarManager: ObservableObject, RadarManaging {
             updated[idx].isBellArmed = armedBells[updated[idx].pid] != nil
         }
         agents = updated
+        if !readyAgentPIDs.isEmpty {
+            // Drop ready badges for agents that already exited.
+            readyAgentPIDs.formIntersection(updated.map(\.pid))
+        }
         syncBellWatcherTimer()
         await refreshNotificationPermissionStatus()
     }
@@ -276,7 +303,16 @@ final class RadarManager: ObservableObject, RadarManaging {
     // MARK: - Actions
 
     func jumpToAgent(_ agent: RadarAgentEntry) {
+        acknowledgeReady(pid: agent.pid)
         processScanner.jumpToAgent(agent, preferredTerminal: settingsStore.radar.preferredTerminal)
+    }
+
+    func acknowledgeReady(pid: Int32) {
+        readyAgentPIDs.remove(pid)
+    }
+
+    func clearAllReadyAgents() {
+        readyAgentPIDs.removeAll()
     }
 
     func openRepoInTerminal(_ repo: RadarRepoEntry) {
