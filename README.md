@@ -33,11 +33,19 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch Window Memory, Sound Studio, and Ports &amp; Cloudflare Tunnels" width="100%" />
+  <img src="docs/screenshots/menubar-showcase.png" alt="Floew Menu Bar Popover — Fast Launch, Project &amp; Agent Radar, Sound Studio &amp; Lyrics, and Ports &amp; Tunnels" width="100%" />
 </p>
 
 <p align="center">
-  <em>Icon-only menu bar popover with Fast Launch Window Position Memory, per-app Sound Studio mixing, and Ports &amp; Cloudflare Tunnels — right from your macOS menu bar.</em>
+  <em>All-in-one macOS menu bar popover: Fast Launch Window Memory, Project &amp; Agent Radar, Sound Studio + Lyrics sync controls, and Ports &amp; Cloudflare Tunnels.</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/lyrics-bar-showcase.png" alt="Floew Live Menu Bar Lyrics Bar beside the MacBook Notch" width="100%" />
+</p>
+
+<p align="center">
+  <em>Live Menu Bar Lyrics Bar tucked beside the MacBook notch — toggled by 3-finger tap with click-through Cursor Spotlight.</em>
 </p>
 
 ---
