@@ -32,6 +32,10 @@ public final class SettingsStore {
     public private(set) var menuBar: MenuBarConfig
     /// Sound Studio mixer preferences.
     public private(set) var sound: SoundConfig
+    /// Project & Agent Radar preferences.
+    public private(set) var radar: RadarConfig
+    /// Menu bar Lyrics Bar preferences.
+    public private(set) var lyricsBar: LyricsBarConfig
     private let fileURL: URL
     private var observers: [UUID: () -> Void] = [:]
 
@@ -52,6 +56,8 @@ public final class SettingsStore {
             self.ports = decoded.ports
             self.menuBar = decoded.menuBar
             self.sound = decoded.sound
+            self.radar = decoded.radar
+            self.lyricsBar = decoded.lyricsBar
             if decoded.needsRewrite { try persist() }
         } else {
             self.animation = .default
@@ -64,6 +70,8 @@ public final class SettingsStore {
             self.ports = .default
             self.menuBar = .default
             self.sound = .default
+            self.radar = .default
+            self.lyricsBar = .default
             try persist()
         }
     }
@@ -128,6 +136,18 @@ public final class SettingsStore {
         notifyObservers()
     }
 
+    public func setRadar(_ config: RadarConfig) throws {
+        try write(storedFile(radar: config))
+        radar = config
+        notifyObservers()
+    }
+
+    public func setLyricsBar(_ config: LyricsBarConfig) throws {
+        try write(storedFile(lyricsBar: config))
+        lyricsBar = config
+        notifyObservers()
+    }
+
     public func onChange(_ handler: @escaping () -> Void) -> Cancellable {
         let token = UUID()
         observers[token] = handler
@@ -151,7 +171,9 @@ public final class SettingsStore {
         general: GeneralConfig? = nil,
         ports: PortsConfig? = nil,
         menuBar: MenuBarConfig? = nil,
-        sound: SoundConfig? = nil
+        sound: SoundConfig? = nil,
+        radar: RadarConfig? = nil,
+        lyricsBar: LyricsBarConfig? = nil
     ) -> StoredFile {
         StoredFile(
             version: Self.currentVersion,
@@ -164,7 +186,9 @@ public final class SettingsStore {
             general: general ?? self.general,
             ports: ports ?? self.ports,
             menuBar: menuBar ?? self.menuBar,
-            sound: sound ?? self.sound
+            sound: sound ?? self.sound,
+            radar: radar ?? self.radar,
+            lyricsBar: lyricsBar ?? self.lyricsBar
         )
     }
 
@@ -199,6 +223,8 @@ public final class SettingsStore {
                            ports: v5.ports ?? .default,
                            menuBar: v5.menuBar ?? .default,
                            sound: v5.sound ?? .default,
+                           radar: v5.radar ?? .default,
+                           lyricsBar: v5.lyricsBar ?? .default,
                            needsRewrite: false)
         case 4:
             let v4 = try JSONDecoder().decode(StoredFile.self, from: data)
@@ -215,6 +241,8 @@ public final class SettingsStore {
                            ports: v4.ports ?? .default,
                            menuBar: v4.menuBar ?? .default,
                            sound: v4.sound ?? .default,
+                           radar: v4.radar ?? .default,
+                           lyricsBar: v4.lyricsBar ?? .default,
                            needsRewrite: true)
         case 3:
             let v3 = try JSONDecoder().decode(StoredFileV3.self, from: data)
@@ -227,6 +255,8 @@ public final class SettingsStore {
                            ports: .default,
                            menuBar: .default,
                            sound: .default,
+                           radar: .default,
+                           lyricsBar: .default,
                            needsRewrite: true)
         case 2:
             let v2 = try JSONDecoder().decode(StoredFileV2.self, from: data)
@@ -240,6 +270,8 @@ public final class SettingsStore {
                            ports: .default,
                            menuBar: .default,
                            sound: .default,
+                           radar: .default,
+                           lyricsBar: .default,
                            needsRewrite: true)
         case 1:
             let v1 = try JSONDecoder().decode(StoredFileV1.self, from: data)
@@ -251,6 +283,8 @@ public final class SettingsStore {
                            ports: .default,
                            menuBar: .default,
                            sound: .default,
+                           radar: .default,
+                           lyricsBar: .default,
                            needsRewrite: true)
         default:
             guard versionProbe.version > currentVersion else {
@@ -279,6 +313,8 @@ public final class SettingsStore {
                 ports: future.ports ?? .default,
                 menuBar: future.menuBar ?? .default,
                 sound: future.sound ?? .default,
+                radar: future.radar ?? .default,
+                lyricsBar: future.lyricsBar ?? .default,
                 needsRewrite: false
             )
         }
@@ -299,6 +335,8 @@ public final class SettingsStore {
         let ports: PortsConfig
         let menuBar: MenuBarConfig
         let sound: SoundConfig
+        let radar: RadarConfig
+        let lyricsBar: LyricsBarConfig
         let needsRewrite: Bool
     }
 
@@ -314,6 +352,8 @@ public final class SettingsStore {
         let ports: PortsConfig?
         let menuBar: MenuBarConfig?
         let sound: SoundConfig?
+        let radar: RadarConfig?
+        let lyricsBar: LyricsBarConfig?
     }
 
     /// Every field optional, so a file from a future schema still yields
@@ -329,6 +369,8 @@ public final class SettingsStore {
         let ports: PortsConfig?
         let menuBar: MenuBarConfig?
         let sound: SoundConfig?
+        let radar: RadarConfig?
+        let lyricsBar: LyricsBarConfig?
     }
 
     private struct StoredFileV3: Codable {

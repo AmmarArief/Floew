@@ -24,6 +24,8 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let keepAwakeController: KeepAwakeController
     private let soundStudioController: SoundStudioController
     private let portManager: PortManager
+    private let radarManager: RadarManager
+    private let lyricsBarManager: LyricsBarManager
     private let starPrompt: StarPromptTracker
     private let updateChecker: UpdateChecker
     private let updateInstaller: UpdateInstaller
@@ -37,7 +39,12 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private var cachedBaseImages: [StatusIconSource: NSImage] = [:]
     private var cachedTintedImages: [TintedImageKey: NSImage] = [:]
 
+    /// Fires whenever the popover is shown so the content can surface the Radar
+    /// tab when an agent is waiting for review.
+    private let radarAutoOpenSubject = PassthroughSubject<Void, Never>()
+
     private static let updateRed = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1.0)
+    private static let readyEmerald = NSColor(srgbRed: 0.20, green: 0.86, blue: 0.50, alpha: 1.0)
     private static let floewIconSize = NSSize(width: 26, height: 18)
     private static let symbolIconSize = NSSize(width: 18, height: 18)
 
@@ -55,6 +62,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let tint: NSColor?
         let toolTip: String
         let squareLength: Bool
+        let hasReadyAgent: Bool
     }
 
     private struct TintedImageKey: Hashable {
@@ -65,6 +73,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let alphaComponent: Double
         let width: Double
         let height: Double
+        let hasReadyMark: Bool
     }
 
     init(
@@ -76,6 +85,8 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         keepAwakeController: KeepAwakeController,
         soundStudioController: SoundStudioController,
         portManager: PortManager,
+        radarManager: RadarManager,
+        lyricsBarManager: LyricsBarManager,
         starPrompt: StarPromptTracker,
         updateChecker: UpdateChecker,
         updateInstaller: UpdateInstaller
@@ -90,6 +101,8 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         self.keepAwakeController = keepAwakeController
         self.soundStudioController = soundStudioController
         self.portManager = portManager
+        self.radarManager = radarManager
+        self.lyricsBarManager = lyricsBarManager
         self.starPrompt = starPrompt
         self.updateChecker = updateChecker
         self.updateInstaller = updateInstaller
@@ -137,6 +150,12 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         .receive(on: DispatchQueue.main)
         .sink { _ in refreshStatus() }
         .store(in: &statusIconCancellables)
+
+        radarManager.$readyAgentPIDs
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in refreshStatus() }
+            .store(in: &statusIconCancellables)
 
         popover.appearance = settingsStore.general.appearance.nsAppearance
         settingsStore.$general
@@ -188,6 +207,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         }
         popover.appearance = settingsStore.general.appearance.nsAppearance
         keepAwakeController.refreshEnvironment()
+        lyricsBarManager.refreshNowPlayingForPopover()
         updateChecker.checkIfStale()
         // Build the SwiftUI tree on demand; the previous `popoverDidClose`
         // released it so a closed popover holds no hosting view.
@@ -201,6 +221,10 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         host.view.window?.makeKey()
+        radarAutoOpenSubject.send()
+        if radarManager.readyAgentCount > 0 {
+            radarManager.clearAllReadyAgents()
+        }
         installDismissMonitors()
     }
 
@@ -236,6 +260,9 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 keepAwakeController: keepAwakeController,
                 soundStudioController: soundStudioController,
                 portManager: portManager,
+                radarManager: radarManager,
+                lyricsBarManager: lyricsBarManager,
+                radarAutoOpenSignal: radarAutoOpenSubject,
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
                     self?.close()
@@ -249,6 +276,8 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(keepAwakeController)
             .environmentObject(soundStudioController)
             .environmentObject(portManager)
+            .environmentObject(radarManager)
+            .environmentObject(lyricsBarManager)
             .environmentObject(updateChecker)
             .environmentObject(updateInstaller)
         )
@@ -283,27 +312,35 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let keepAwakeRunning = keepAwakeController.isActive && !keepAwakeController.isPausedForLock
         let badgeText = keepAwakeConfig.showRemainingTimeInMenuBar ? keepAwakeController.menuBarBadgeText : nil
         let hasBadge = !(badgeText?.isEmpty ?? true)
+        let isUpdateAvailable = availableVersion != nil && !isInstalling
+        let hasReadyAgent = radarManager.readyAgentCount > 0 && !isUpdateAvailable
 
         let source: StatusIconSource
         let tint: NSColor?
         let toolTip: String
-        if let version = availableVersion, !isInstalling {
+        if isUpdateAvailable, let version = availableVersion {
             source = .floew
             tint = Self.updateRed
             toolTip = "Floew — Update v\(version) available"
-        } else if keepAwakeRunning {
-            source = keepAwakeConfig.activeIconStyle.symbolName.map(StatusIconSource.sfSymbol) ?? .floew
-            let rgb = keepAwakeConfig.activeIconColor.rgb
-            tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
-            if let badge = keepAwakeController.menuBarBadgeText {
-                toolTip = "Floew — Keep Awake (\(badge))"
-            } else {
-                toolTip = "Floew — Keep Awake"
-            }
         } else {
-            source = .floew
-            tint = nil
-            if isInstalling {
+            if keepAwakeRunning {
+                source = keepAwakeConfig.activeIconStyle.symbolName.map(StatusIconSource.sfSymbol) ?? .floew
+                let rgb = keepAwakeConfig.activeIconColor.rgb
+                tint = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
+            } else {
+                source = .floew
+                tint = nil
+            }
+
+            if hasReadyAgent, let summary = radarManager.readyAgentSummary {
+                toolTip = "Floew — \(summary)"
+            } else if keepAwakeRunning {
+                if let badge = keepAwakeController.menuBarBadgeText {
+                    toolTip = "Floew — Keep Awake (\(badge))"
+                } else {
+                    toolTip = "Floew — Keep Awake"
+                }
+            } else if isInstalling {
                 toolTip = "Floew — Updating…"
             } else {
                 toolTip = freeMode ? "Floew — Layouts paused" : "Floew"
@@ -315,7 +352,8 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             source: source,
             tint: tint,
             toolTip: toolTip,
-            squareLength: !(hasBadge || source == .floew)
+            squareLength: !(hasBadge || source == .floew || hasReadyAgent),
+            hasReadyAgent: hasReadyAgent
         )
         guard presentation != lastPresentation else { return }
         lastPresentation = presentation
@@ -349,7 +387,10 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         let useSquareLength = presentation.squareLength && targetSize.width <= Self.symbolIconSize.width
         statusItem.length = useSquareLength ? NSStatusItem.squareLength : NSStatusItem.variableLength
 
-        if let tint {
+        if presentation.hasReadyAgent,
+           let readyImage = readyStatusImage(source: source, tint: tint, size: targetSize) {
+            button.image = readyImage
+        } else if let tint {
             if let tinted = tintedStatusImage(source: source, tint: tint, size: targetSize) {
                 button.image = tinted
             }
@@ -394,22 +435,11 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             blueComponent: Double(color.blueComponent),
             alphaComponent: Double(color.alphaComponent),
             width: Double(size.width),
-            height: Double(size.height)
+            height: Double(size.height),
+            hasReadyMark: false
         )
         if let cached = cachedTintedImages[key] { return cached }
-        let drawRect: NSRect
-        if source == .floew || base.size.width <= 0 || base.size.height <= 0 {
-            drawRect = NSRect(origin: .zero, size: size)
-        } else {
-            let scale = min(size.width / base.size.width, size.height / base.size.height)
-            let drawSize = NSSize(width: base.size.width * scale, height: base.size.height * scale)
-            drawRect = NSRect(
-                x: (size.width - drawSize.width) / 2,
-                y: (size.height - drawSize.height) / 2,
-                width: drawSize.width,
-                height: drawSize.height
-            )
-        }
+        let drawRect = aspectFitDrawRect(source: source, base: base, size: size)
         let tinted = NSImage(size: size, flipped: false) { rect in
             base.draw(in: drawRect)
             color.set()
@@ -421,6 +451,73 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         // bitmaps alive avoids re-rasterizing on every status change.
         cachedTintedImages[key] = tinted
         return tinted
+    }
+
+    /// Aspect-fits the source glyph into `size`, matching the plain tint path.
+    private func aspectFitDrawRect(source: StatusIconSource, base: NSImage, size: NSSize) -> NSRect {
+        if source == .floew || base.size.width <= 0 || base.size.height <= 0 {
+            return NSRect(origin: .zero, size: size)
+        }
+        let scale = min(size.width / base.size.width, size.height / base.size.height)
+        let drawSize = NSSize(width: base.size.width * scale, height: base.size.height * scale)
+        return NSRect(
+            x: (size.width - drawSize.width) / 2,
+            y: (size.height - drawSize.height) / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        )
+    }
+
+    /// Composites a heavy emerald `checkmark` beside the status glyph's top-right
+    /// corner with clean breathing room. Without a Keep Awake tint the glyph is
+    /// masked with `NSColor.labelColor` inside a drawing-handler image, so it
+    /// follows the menu bar's Dark/Light appearance while the mark stays green.
+    private func readyStatusImage(source: StatusIconSource, tint: NSColor?, size: NSSize) -> NSImage? {
+        guard let base = statusBaseImage(source: source) else { return nil }
+        let color = tint.map { $0.usingColorSpace(.sRGB) ?? $0 }
+        let trailingPad: CGFloat = 7
+        let canvasSize = NSSize(width: size.width + trailingPad, height: size.height)
+        let key = TintedImageKey(
+            source: source,
+            redComponent: Double(color?.redComponent ?? 0),
+            greenComponent: Double(color?.greenComponent ?? 0),
+            blueComponent: Double(color?.blueComponent ?? 0),
+            alphaComponent: Double(color?.alphaComponent ?? 0),
+            width: Double(canvasSize.width),
+            height: Double(canvasSize.height),
+            hasReadyMark: true
+        )
+        if let cached = cachedTintedImages[key] { return cached }
+        let drawRect = aspectFitDrawRect(source: source, base: base, size: size)
+        let glyphRect = NSRect(origin: .zero, size: size)
+        let image = NSImage(size: canvasSize, flipped: false) { rect in
+            base.draw(in: drawRect)
+            if let color {
+                color.set()
+            } else {
+                NSColor.labelColor.set()
+            }
+            glyphRect.fill(using: .sourceAtop)
+            Self.drawReadyCheckmark(in: rect)
+            return true
+        }
+        image.isTemplate = false
+        cachedTintedImages[key] = image
+        return image
+    }
+
+    private static func drawReadyCheckmark(in rect: NSRect) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 8.5, weight: .heavy)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [readyEmerald]))
+        guard let mark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) else { return }
+        let markSize = mark.size
+        guard markSize.width > 0, markSize.height > 0 else { return }
+        let origin = NSPoint(
+            x: rect.maxX - markSize.width,
+            y: rect.maxY - markSize.height - 0.5
+        )
+        mark.draw(in: NSRect(origin: origin, size: markSize))
     }
 
     private func installDismissMonitors() {

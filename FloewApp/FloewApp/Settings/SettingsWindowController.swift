@@ -16,6 +16,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let keepAwakeController: KeepAwakeController
     private let soundStudioController: SoundStudioController
     private let portManager: PortManager
+    private let radarManager: RadarManager
+    private let lyricsBarManager: LyricsBarManager
     private let launchAtLogin: LaunchAtLoginController
     private let updateChecker: UpdateChecker
     private let navigation: SettingsNavigation
@@ -33,6 +35,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         keepAwakeController: KeepAwakeController,
         soundStudioController: SoundStudioController,
         portManager: PortManager,
+        radarManager: RadarManager,
+        lyricsBarManager: LyricsBarManager,
         launchAtLogin: LaunchAtLoginController,
         updateChecker: UpdateChecker,
         calendarPermissionRequester: @escaping () async -> Bool,
@@ -47,6 +51,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.keepAwakeController = keepAwakeController
         self.soundStudioController = soundStudioController
         self.portManager = portManager
+        self.radarManager = radarManager
+        self.lyricsBarManager = lyricsBarManager
         self.launchAtLogin = launchAtLogin
         self.updateChecker = updateChecker
         let navigation = SettingsNavigation()
@@ -68,6 +74,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                     .environmentObject(keepAwakeController)
                     .environmentObject(soundStudioController)
                     .environmentObject(portManager)
+                    .environmentObject(radarManager)
+                    .environmentObject(lyricsBarManager)
                     .environmentObject(launchAtLogin)
                     .environmentObject(updateChecker)
             )

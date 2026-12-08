@@ -23,6 +23,7 @@ public struct BackupArchive: Codable, Equatable, Sendable {
     public var ports: PortsConfig?
     public var menuBar: MenuBarConfig?
     public var sound: SoundConfig?
+    public var radar: RadarConfig?
 
     public init(
         schemaVersion: Int = BackupArchive.currentSchemaVersion,
@@ -39,7 +40,8 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         general: GeneralConfig? = nil,
         ports: PortsConfig? = nil,
         menuBar: MenuBarConfig? = nil,
-        sound: SoundConfig? = nil
+        sound: SoundConfig? = nil,
+        radar: RadarConfig? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
@@ -56,6 +58,7 @@ public struct BackupArchive: Codable, Equatable, Sendable {
         self.ports = ports
         self.menuBar = menuBar
         self.sound = sound
+        self.radar = radar
     }
 
     public func encodedJSON() throws -> Data {

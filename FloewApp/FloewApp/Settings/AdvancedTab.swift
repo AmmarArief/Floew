@@ -172,7 +172,8 @@ struct AdvancedTab: View {
             general: settingsVM.general,
             ports: settingsVM.ports,
             menuBar: settingsVM.menuBar,
-            sound: settingsVM.sound
+            sound: settingsVM.sound,
+            radar: settingsVM.radar
         )
         do {
             let data = try archive.encodedJSON()
@@ -222,6 +223,9 @@ struct AdvancedTab: View {
             }
             if let importedSound = archive.sound {
                 try settingsVM.store.setSound(importedSound)
+            }
+            if let importedRadar = archive.radar {
+                try settingsVM.store.setRadar(importedRadar)
             }
             Task { await settingsVM.setDiagnosticsEnabled(archive.diagnosticsEnabled) }
             statusBanner = (

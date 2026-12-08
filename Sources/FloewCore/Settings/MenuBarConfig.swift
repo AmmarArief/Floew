@@ -7,6 +7,7 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
     case awake
     case sound
     case ports
+    case radar
     case controls
 
     public var id: String { rawValue }
@@ -18,6 +19,7 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
         case .awake:      return "sun.max.fill"
         case .sound:      return "speaker.wave.2.fill"
         case .ports:      return "network"
+        case .radar:      return "antenna.radiowaves.left.and.right"
         case .controls:   return "switch.2"
         }
     }
@@ -29,6 +31,7 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
         case .awake:      return "Keep Awake"
         case .sound:      return lang.t("Sound Studio", id: "Sound Studio")
         case .ports:      return lang.t("Ports & Tunnels", id: "Port & Tunnel")
+        case .radar:      return "Radar"
         case .controls:   return lang.t("Controls", id: "Kontrol")
         }
     }
@@ -40,6 +43,7 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
         case .awake:      return "Awake"
         case .sound:      return lang.t("Sound", id: "Suara")
         case .ports:      return lang.t("Ports", id: "Port")
+        case .radar:      return "Radar"
         case .controls:   return lang.t("Controls", id: "Kontrol")
         }
     }
@@ -51,6 +55,7 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
         case .awake:      return "KEEP AWAKE"
         case .sound:      return lang.t("SOUND STUDIO", id: "SOUND STUDIO")
         case .ports:      return lang.t("PORTS & TUNNELS", id: "PORT & TUNNEL")
+        case .radar:      return lang.t("PROJECT & AGENT RADAR", id: "RADAR PROYEK & AGENT")
         case .controls:   return lang.t("QUICK CONTROLS", id: "KONTROL CEPAT")
         }
     }
@@ -81,6 +86,11 @@ public enum MenuBarFeatureTab: String, Codable, CaseIterable, Hashable, Identifi
             return lang.t(
                 "Inspect local ports and launch Cloudflare Tunnels.",
                 id: "Pantau port lokal dan jalankan Cloudflare Tunnels."
+            )
+        case .radar:
+            return lang.t(
+                "Track live AI coding agents, Git repos, and dev caches.",
+                id: "Pantau agen AI aktif, repo Git, dan cache build."
             )
         case .controls:
             return lang.t(
