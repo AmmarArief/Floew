@@ -117,8 +117,8 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
         guard !title.isEmpty else { return nil }
 
         // Spotify reports the track duration in milliseconds and the position in seconds.
-        let durationMilliseconds = Double(fields[4]) ?? 0
-        let position = Double(fields[5]) ?? 0
+        let durationMilliseconds = parseNumber(fields[4])
+        let position = parseNumber(fields[5])
 
         return NowPlayingTrack(
             title: title,
@@ -129,6 +129,18 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
             isPlaying: state == "playing",
             source: .spotify
         )
+    }
+
+    /// AppleScript formats reals with the user's locale (`85,76` in Indonesian),
+    /// so normalize the decimal separator before parsing.
+    static func parseNumber(_ raw: String) -> Double {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Double(trimmed) { return value }
+        let normalized = trimmed
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(normalized) ?? 0
     }
 
     // MARK: - Apple Music
@@ -165,8 +177,8 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
             title: title,
             artist: fields[2],
             album: fields[3],
-            duration: Double(fields[4]) ?? 0,
-            position: Double(fields[5]) ?? 0,
+            duration: parseNumber(fields[4]),
+            position: parseNumber(fields[5]),
             isPlaying: state == "playing",
             source: .appleMusic
         )

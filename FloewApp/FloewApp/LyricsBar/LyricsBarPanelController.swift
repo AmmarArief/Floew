@@ -123,7 +123,8 @@ final class LyricsBarPanelController<Controller: LyricsBarManaging> {
 
         if let leftArea = screen.auxiliaryTopLeftArea {
             let startX = leftArea.minX + 38
-            let endX = leftArea.maxX - 6
+            // Keep clear breathing room before the notch so the pill never bleeds into it.
+            let endX = leftArea.maxX - 18
             let width = max(120, endX - startX)
             return NSRect(x: startX, y: y, width: width, height: height)
         }
