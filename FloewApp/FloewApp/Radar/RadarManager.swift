@@ -21,26 +21,28 @@ final class RadarManager: ObservableObject, RadarManaging {
     @Published private(set) var isNotificationPermissionDenied = false
     @Published private(set) var readyAgentPIDs: Set<Int32> = []
 
-    var armedBellCount: Int { armedBells.count }
+    var armedBellCount: Int { bellTracker.armedCount }
 
     var readyAgentCount: Int { readyAgentPIDs.count }
 
     var readyAgentSummary: String? {
-        let ready = agents.filter { readyAgentPIDs.contains($0.pid) }
-        switch ready.count {
+        let readyCount = readyAgentPIDs.count
+        switch readyCount {
         case 0:
             return nil
         case 1:
-            let title = ready[0].displayTitle
+            guard let pid = readyAgentPIDs.first else { return nil }
+            let title = bellTracker.readyTitles[pid]
+                ?? agents.first(where: { $0.pid == pid })?.displayTitle
+                ?? "Agent"
             return settingsStore.language.t(
                 "\(title) ready for review",
                 id: "\(title) siap dicek"
             )
         default:
-            let count = ready.count
             return settingsStore.language.t(
-                "\(count) agents ready for review",
-                id: "\(count) agen siap dicek"
+                "\(readyCount) agents ready for review",
+                id: "\(readyCount) agen siap dicek"
             )
         }
     }
@@ -49,17 +51,11 @@ final class RadarManager: ObservableObject, RadarManaging {
     /// native macOS notification via `NotificationHelper`.
     var onWatchedProcessFinished: ((String, String) -> Void)?
 
-    private struct ArmedBellState {
-        let title: String
-        let isBuild: Bool
-        var wasBusy: Bool
-    }
-
     private let settingsStore: SettingsStore
     private let processScanner = RadarProcessScanner()
     private let repoScanner = RadarRepoScanner()
 
-    private var armedBells: [Int32: ArmedBellState] = [:]
+    private var bellTracker = RadarBellTracker()
     private var bellWatcherTimer: Timer?
     private var settingsToken: Cancellable?
 
@@ -136,25 +132,18 @@ final class RadarManager: ObservableObject, RadarManaging {
 
         var updated = result.agents
         if config.watchAllBuildsByDefault {
-            for entry in updated where entry.kind.isBuild && armedBells[entry.pid] == nil {
-                armedBells[entry.pid] = ArmedBellState(
-                    title: entry.displayTitle,
-                    isBuild: true,
-                    wasBusy: entry.status.isBusy
-                )
+            for entry in updated where entry.kind.isBuild && !bellTracker.isArmed(entry.pid) {
+                bellTracker.arm(agent: entry)
             }
         }
 
         evaluateArmedBells(against: updated)
 
         for idx in updated.indices {
-            updated[idx].isBellArmed = armedBells[updated[idx].pid] != nil
+            updated[idx].isBellArmed = bellTracker.isArmed(updated[idx].pid)
         }
         agents = updated
-        if !readyAgentPIDs.isEmpty {
-            // Drop ready badges for agents that already exited.
-            readyAgentPIDs.formIntersection(updated.map(\.pid))
-        }
+        syncReadyStateFromTracker()
         syncBellWatcherTimer()
         await refreshNotificationPermissionStatus()
     }
@@ -193,19 +182,15 @@ final class RadarManager: ObservableObject, RadarManaging {
 
     func toggleBell(pid: Int32) {
         var didArm = false
-        if armedBells[pid] != nil {
-            armedBells.removeValue(forKey: pid)
-        } else if let entry = agents.first(where: { $0.pid == pid }) {
-            armedBells[pid] = ArmedBellState(
-                title: entry.displayTitle,
-                isBuild: entry.kind.isBuild,
-                wasBusy: entry.status.isBusy
-            )
-            didArm = true
+        if let entry = agents.first(where: { $0.pid == pid }) {
+            didArm = bellTracker.toggle(agent: entry)
+        } else if bellTracker.isArmed(pid) {
+            bellTracker.acknowledgeReady(pid: pid)
         }
         for idx in agents.indices where agents[idx].pid == pid {
-            agents[idx].isBellArmed = armedBells[pid] != nil
+            agents[idx].isBellArmed = bellTracker.isArmed(pid)
         }
+        syncReadyStateFromTracker()
         syncBellWatcherTimer()
         if didArm {
             Task { await ensureNotificationPermission() }
@@ -216,14 +201,11 @@ final class RadarManager: ObservableObject, RadarManaging {
         var armedAny = false
         for idx in agents.indices where agents[idx].kind.isBuild || agents[idx].status == .building {
             let entry = agents[idx]
-            armedBells[entry.pid] = ArmedBellState(
-                title: entry.displayTitle,
-                isBuild: true,
-                wasBusy: entry.status.isBusy
-            )
+            bellTracker.arm(agent: entry)
             agents[idx].isBellArmed = true
             armedAny = true
         }
+        syncReadyStateFromTracker()
         syncBellWatcherTimer()
         if armedAny {
             Task { await ensureNotificationPermission() }
@@ -245,46 +227,37 @@ final class RadarManager: ObservableObject, RadarManaging {
     }
 
     private func evaluateArmedBells(against liveAgents: [RadarAgentEntry]) {
-        guard !armedBells.isEmpty else { return }
-        let byPID = Dictionary(uniqueKeysWithValues: liveAgents.map { ($0.pid, $0) })
+        let events = bellTracker.evaluate(against: liveAgents)
+        guard !events.isEmpty else { return }
         let lang = settingsStore.language
-        var exitedPIDs: [Int32] = []
 
-        for (pid, var state) in armedBells {
-            if let current = byPID[pid] {
-                if state.wasBusy && current.status == .idle {
-                    // Keep the bell armed across turns until the user turns it
-                    // off manually or the process exits, resetting `wasBusy` so
-                    // the next turn notifies again when it finishes.
-                    state.wasBusy = false
-                    armedBells[pid] = state
-                    onWatchedProcessFinished?(
-                        lang.t("\(state.title) finished", id: "\(state.title) selesai"),
-                        lang.t("Session is now idle and ready for review.", id: "Sesi sudah idle dan siap dicek.")
-                    )
-                } else if current.status.isBusy && !state.wasBusy {
-                    state.wasBusy = true
-                    armedBells[pid] = state
-                }
-            } else {
-                exitedPIDs.append(pid)
-                let body = state.isBuild
+        for event in events {
+            switch event {
+            case .finished(_, let title):
+                onWatchedProcessFinished?(
+                    lang.t("\(title) finished", id: "\(title) selesai"),
+                    lang.t("Session is now idle and ready for review.", id: "Sesi sudah idle dan siap dicek.")
+                )
+            case .exited(_, let title, let isBuild):
+                let body = isBuild
                     ? lang.t("Build process exited.", id: "Proses build telah selesai.")
                     : lang.t("Agent process exited.", id: "Proses agent telah berakhir.")
                 onWatchedProcessFinished?(
-                    lang.t("\(state.title) completed", id: "\(state.title) selesai"),
+                    lang.t("\(title) completed", id: "\(title) selesai"),
                     body
                 )
             }
         }
+    }
 
-        for pid in exitedPIDs {
-            armedBells.removeValue(forKey: pid)
+    private func syncReadyStateFromTracker() {
+        if readyAgentPIDs != bellTracker.readyPIDs {
+            readyAgentPIDs = bellTracker.readyPIDs
         }
     }
 
     private func syncBellWatcherTimer() {
-        if armedBells.isEmpty {
+        if bellTracker.armedCount == 0 {
             bellWatcherTimer?.invalidate()
             bellWatcherTimer = nil
             return
@@ -308,11 +281,13 @@ final class RadarManager: ObservableObject, RadarManaging {
     }
 
     func acknowledgeReady(pid: Int32) {
-        readyAgentPIDs.remove(pid)
+        bellTracker.acknowledgeReady(pid: pid)
+        syncReadyStateFromTracker()
     }
 
     func clearAllReadyAgents() {
-        readyAgentPIDs.removeAll()
+        bellTracker.clearAllReady()
+        syncReadyStateFromTracker()
     }
 
     func openRepoInTerminal(_ repo: RadarRepoEntry) {
@@ -376,7 +351,8 @@ final class RadarManager: ObservableObject, RadarManaging {
     func cleanupOnTerminate() {
         bellWatcherTimer?.invalidate()
         bellWatcherTimer = nil
-        armedBells.removeAll()
+        bellTracker.clearAll()
+        syncReadyStateFromTracker()
         settingsToken?.cancel()
         settingsToken = nil
     }
