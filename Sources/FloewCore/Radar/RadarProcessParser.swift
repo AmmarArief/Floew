@@ -221,16 +221,27 @@ public enum RadarProcessParser {
 
     // MARK: - Status & assembly
 
-    /// Build kinds always build; Herdr's live `working` state wins over the
-    /// CPU heuristic, which only marks genuinely busy agents as active.
+    /// Build kinds always build. Herdr's live state is authoritative when it
+    /// reports one: idle-ish states stay idle even under CPU blips. Without an
+    /// authoritative state the CPU heuristic only marks agents above 5% as
+    /// active, so idle Node/Electron GC and heartbeat blips (1-4%) don't flap.
     public static func resolveStatus(
         kind: RadarAgentKind,
         cpuPercent: Double,
         herdrStatus: String?
     ) -> RadarAgentStatus {
         if kind.isBuild { return .building }
-        if herdrStatus?.lowercased() == "working" { return .working }
-        if cpuPercent >= 1.5 { return .active }
+
+        if let raw = herdrStatus?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !raw.isEmpty {
+            switch raw {
+            case "working", "running", "busy": return .working
+            case "idle", "waiting", "ready", "done": return .idle
+            default: break
+            }
+        }
+
+        if cpuPercent >= 5.0 { return .active }
         return .idle
     }
 
