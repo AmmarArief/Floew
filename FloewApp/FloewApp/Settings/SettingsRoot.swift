@@ -50,6 +50,7 @@ struct SettingsRoot: View {
         case layouts
         case interaction
         case sound
+        case lyricsBar
         case keepAwake
         case ports
         case radar
@@ -68,6 +69,7 @@ struct SettingsRoot: View {
             case .layouts:     return lang.t("Layouts", id: "Layout")
             case .interaction: return lang.t("Interaction", id: "Interaksi")
             case .sound:       return lang.t("Sound Studio", id: "Sound Studio")
+            case .lyricsBar:   return lang.t("Lyrics Bar", id: "Lyrics Bar")
             case .keepAwake:   return "Keep Awake"
             case .ports:       return lang.t("Ports & Tunnels", id: "Port & Tunnel")
             case .radar:       return "Radar"
@@ -86,6 +88,7 @@ struct SettingsRoot: View {
             case .layouts:     return "rectangle.split.2x2"
             case .interaction: return "hand.draw"
             case .sound:       return "speaker.wave.2.fill"
+            case .lyricsBar:   return "music.note.list"
             case .keepAwake:   return "sun.max.fill"
             case .ports:       return "network"
             case .radar:       return "antenna.radiowaves.left.and.right"
@@ -104,6 +107,7 @@ struct SettingsRoot: View {
             case .layouts:     return "layouts tiling snap halves thirds quads custom split tata letak"
             case .interaction: return "interaction animation smooth duration easing drag swap dock space language bahasa inggris indonesia"
             case .sound:       return "sound volume mixer audio boost solo mute microphone output speaker bluetooth coreaudio suara"
+            case .lyricsBar:   return "lyrics bar karaoke spotify apple music youtube music lrclib netease spotlight notch 3 finger tap romanization lirik lagu"
             case .keepAwake:   return "keep awake caffeinate sleep display battery lid power charger pointer timer energi layar baterai tidur"
             case .ports:       return "ports tunnels cloudflare cloudflared local kill lsof tree view dev server portkiller port tunnel lokal"
             case .radar:       return "radar agents builds projects git repo worktree cache cleaner deriveddata target node_modules herdr omp claude agy commandcode proyek agen"
@@ -116,7 +120,7 @@ struct SettingsRoot: View {
     }
 
     private static let essentialsTabs: [Tab] = [.general, .menuBar, .workspaces, .layouts, .interaction]
-    private static let utilityTabs: [Tab] = [.sound, .keepAwake, .ports, .radar]
+    private static let utilityTabs: [Tab] = [.sound, .lyricsBar, .keepAwake, .ports, .radar]
     private static let appTabs: [Tab] = [.hotkeys, .advanced, .about, .whatsNew]
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
@@ -126,6 +130,7 @@ struct SettingsRoot: View {
     @EnvironmentObject var soundStudioController: SoundStudioController
     @EnvironmentObject var portManager: PortManager
     @EnvironmentObject var radarManager: RadarManager
+    @EnvironmentObject var lyricsBarManager: LyricsBarManager
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
@@ -229,6 +234,11 @@ struct SettingsRoot: View {
                     SoundSettingsTab(
                         controller: soundStudioController,
                         settingsVM: settingsVM
+                    )
+                case .lyricsBar:
+                    LyricsBarSettingsTab(
+                        settingsVM: settingsVM,
+                        controller: lyricsBarManager
                     )
                 case .keepAwake:
                     KeepAwakeSettingsTab(

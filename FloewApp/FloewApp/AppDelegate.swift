@@ -91,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     lazy var radarManager: RadarManager = RadarManager(settingsStore: settingsStore)
 
+    /// Menu bar karaoke Lyrics Bar controller (default OFF, toggled by 3-finger menu bar tap).
+    @MainActor
+    lazy var lyricsBarManager: LyricsBarManager = LyricsBarManager(settingsStore: settingsStore)
+
     /// Launch at login controller (`SMAppService.mainApp`).
     @MainActor
     lazy var launchAtLogin: LaunchAtLoginController = LaunchAtLoginController()
@@ -113,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             soundStudioController: soundStudioController,
             portManager: portManager,
             radarManager: radarManager,
+            lyricsBarManager: lyricsBarManager,
             launchAtLogin: launchAtLogin,
             updateChecker: updateChecker,
             calendarPermissionRequester: { [weak self] in
@@ -343,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             soundStudioController: soundStudioController,
             portManager: portManager,
             radarManager: radarManager,
+            lyricsBarManager: lyricsBarManager,
             starPrompt: starPrompt,
             updateChecker: updateChecker,
             updateInstaller: updateInstaller
@@ -456,6 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         soundStudioController.cleanupOnTerminate()
         portManager.cleanupOnTerminate()
         radarManager.cleanupOnTerminate()
+        lyricsBarManager.cleanupOnTerminate()
         windowPositionRecorder?.stop()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()

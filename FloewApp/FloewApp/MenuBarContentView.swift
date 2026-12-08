@@ -25,6 +25,7 @@ struct MenuBarContentView: View {
     @ObservedObject var soundStudioController: SoundStudioController
     @ObservedObject var portManager: PortManager
     @ObservedObject var radarManager: RadarManager
+    @ObservedObject var lyricsBarManager: LyricsBarManager
     /// Sent by `MenuBarPopoverController` on every `show()`.
     let radarAutoOpenSignal: PassthroughSubject<Void, Never>
     @ObservedObject var starPrompt: StarPromptTracker
@@ -54,6 +55,7 @@ struct MenuBarContentView: View {
         soundStudioController: SoundStudioController,
         portManager: PortManager,
         radarManager: RadarManager,
+        lyricsBarManager: LyricsBarManager,
         radarAutoOpenSignal: PassthroughSubject<Void, Never> = PassthroughSubject(),
         starPrompt: StarPromptTracker,
         onClose: @escaping () -> Void = {},
@@ -69,6 +71,7 @@ struct MenuBarContentView: View {
         self.soundStudioController = soundStudioController
         self.portManager = portManager
         self.radarManager = radarManager
+        self.lyricsBarManager = lyricsBarManager
         self.radarAutoOpenSignal = radarAutoOpenSignal
         self.starPrompt = starPrompt
         self.onClose = onClose
@@ -247,16 +250,22 @@ struct MenuBarContentView: View {
             }
         case .sound:
             tabPage(tab: .sound, width: width) {
-                SoundPopoverCard(
-                    controller: soundStudioController,
-                    config: soundBinding,
-                    language: lang,
-                    isVisibleTab: selectedTab == .sound,
-                    onOpenSettings: {
-                        closePanel()
-                        appDelegate.openSettings(tab: .sound)
-                    }
-                )
+                VStack(spacing: 10) {
+                    LyricsPopoverSection(
+                        controller: lyricsBarManager,
+                        language: lang
+                    )
+                    SoundPopoverCard(
+                        controller: soundStudioController,
+                        config: soundBinding,
+                        language: lang,
+                        isVisibleTab: selectedTab == .sound,
+                        onOpenSettings: {
+                            closePanel()
+                            appDelegate.openSettings(tab: .sound)
+                        }
+                    )
+                }
             }
         case .ports:
             tabPage(tab: .ports, width: width) {

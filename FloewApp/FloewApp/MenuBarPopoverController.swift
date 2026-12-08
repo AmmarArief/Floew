@@ -25,6 +25,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let soundStudioController: SoundStudioController
     private let portManager: PortManager
     private let radarManager: RadarManager
+    private let lyricsBarManager: LyricsBarManager
     private let starPrompt: StarPromptTracker
     private let updateChecker: UpdateChecker
     private let updateInstaller: UpdateInstaller
@@ -85,6 +86,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         soundStudioController: SoundStudioController,
         portManager: PortManager,
         radarManager: RadarManager,
+        lyricsBarManager: LyricsBarManager,
         starPrompt: StarPromptTracker,
         updateChecker: UpdateChecker,
         updateInstaller: UpdateInstaller
@@ -100,6 +102,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         self.soundStudioController = soundStudioController
         self.portManager = portManager
         self.radarManager = radarManager
+        self.lyricsBarManager = lyricsBarManager
         self.starPrompt = starPrompt
         self.updateChecker = updateChecker
         self.updateInstaller = updateInstaller
@@ -204,6 +207,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         }
         popover.appearance = settingsStore.general.appearance.nsAppearance
         keepAwakeController.refreshEnvironment()
+        lyricsBarManager.refreshNowPlayingForPopover()
         updateChecker.checkIfStale()
         // Build the SwiftUI tree on demand; the previous `popoverDidClose`
         // released it so a closed popover holds no hosting view.
@@ -257,6 +261,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 soundStudioController: soundStudioController,
                 portManager: portManager,
                 radarManager: radarManager,
+                lyricsBarManager: lyricsBarManager,
                 radarAutoOpenSignal: radarAutoOpenSubject,
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
@@ -272,6 +277,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(soundStudioController)
             .environmentObject(portManager)
             .environmentObject(radarManager)
+            .environmentObject(lyricsBarManager)
             .environmentObject(updateChecker)
             .environmentObject(updateInstaller)
         )
