@@ -5,7 +5,7 @@
 <h1 align="center">Floew</h1>
 
 <p align="center">
-  <strong>Effortless flow for macOS — Fast Launch workspaces, window layouts, Keep Awake, Sound Studio, and Ports &amp; Cloudflare Tunnels in one native menu bar app.</strong>
+  <strong>Effortless flow for macOS — Fast Launch workspaces, window layouts, Keep Awake, Sound Studio, Ports &amp; Tunnels, Project &amp; Agent Radar, and Menu Bar Lyrics Bar in one native app.</strong>
 </p>
 
 <p align="center">
@@ -46,7 +46,7 @@
 
 Most Mac setups end up juggling three separate menu bar utilities — one to launch app stacks, another to tile windows, and a third to keep the Mac awake during long builds or presentations.
 
-**Floew** brings Fast Launch, Window Layouts, Keep Awake, a per-app Sound Studio mixer, and Ports & Cloudflare Tunnels together into a single, lightweight **Swift & SwiftUI** native app with **zero third-party dependencies**, built for Apple Silicon and Intel Macs running macOS 14 (Sonoma) or later.
+**Floew** brings Fast Launch, Window Layouts, Keep Awake, a per-app Sound Studio mixer, Ports & Cloudflare Tunnels, Project & Agent Radar, and a Menu Bar Lyrics Bar together into a single, lightweight **Swift & SwiftUI** native app with **zero third-party dependencies**, built for Apple Silicon and Intel Macs running macOS 14 (Sonoma) or later.
 
 ---
 
@@ -78,6 +78,16 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 ### Ports & Cloudflare Tunnels
 - **Local TCP Port Inspector** — Search listening ports (`lsof`), group by process (`⌘T`), open in browser, or safely terminate dev servers with protected-process guards.
 - **Cloudflare Quick & Named Tunnels** — Spin up ephemeral `trycloudflare.com` URLs or manage configured `cloudflared` tunnels directly in Floew.
+
+### Project & Agent Radar
+- **Live AI Agents & Builds** — Detects running AI coding sessions (`Claude`, `omp`, `Antigravity`, `Codex`, `Command Code`) and builds with optional **Herdr** integration to jump straight to the right pane.
+- **Persistent Turn Bells & Menu Bar Ready Checkmark** — Arm any agent once to receive a single macOS banner + sound notification each time a turn finishes (with busy/idle hysteresis), plus a crisp green checkmark on Floew's menu bar icon that auto-opens Radar and clears on click.
+- **Git Projects & Safe Cache Cleaner** — Scan your workspace roots for repos & worktrees (clean/modified state, branch, quick open in Terminal/Editor/Finder/Remote) and reclaim gigabytes by moving `DerivedData`, `target`, `node_modules`, and `.build` safely to Trash.
+
+### Menu Bar Lyrics Bar
+- **Default OFF, 3-Finger Tap to Toggle** — Stays completely out of your way until you tap 3 fingers on the menu bar (or toggle it from the Sound popover).
+- **Click-Through Cursor Spotlight** — Always click-through (`ignoresMouseEvents = true`); hovering smoothly punches a transparent spotlight around your cursor (or hides the whole pill) so `File / Edit / View` menus stay effortlessly clickable.
+- **Multi-Source Synced Karaoke & Live Studio** — Works with **Spotify**, **Apple Music**, and browser players (**YouTube Music**, **Spotify Web**, **SoundCloud**); pulls synced LRC/YRC lyrics from **LRCLIB** and **NetEase** with offline caching, JP/KR/ZH romanization, 4 themes, `1.5pt` progress hairline, 4-side live margin sliders (for dynamic notch utilities), and an **Interactive Live Preview Studio** in Settings → Lyrics Bar.
 
 ### Menu Bar Customizer & Native macOS Craft
 - **Live Appearance & Translucent Glass** — Switch Floew between **System**, **Light**, and **Dark** independently of macOS, with separate translucent glass toggles for Settings windows and the menu bar popover.
@@ -165,14 +175,14 @@ Control Floew from scripts, LaunchBar, Raycast, Alfred, or **Apple Shortcuts** (
 git clone https://github.com/AmmarArief/Floew.git
 cd Floew
 
-# Run the core unit test suite (617 tests)
+# Run the core unit test suite (705 tests)
 swift test
 
 # Build & run an isolated side-by-side testing app (dist/Floew-testing.app)
 ./scripts/build-testing.sh --run
 
-# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.3.0.dmg)
-./scripts/build-dmg.sh 1.3.0
+# Build a universal Release app + DMG (dist/Floew.app & dist/Floew-1.4.0.dmg)
+./scripts/build-dmg.sh 1.4.0
 
 # Regenerate AppIcon, MenuBarIcon, FloewBrandMark, and Floew.icns from docs/brand/
 python3 scripts/generate-icon.py
@@ -186,7 +196,7 @@ python3 scripts/generate-icon.py
 Floew/
 ├── Sources/FloewCore/      # Framework-neutral Swift package (layouts, tiling engine,
 │                           #   Keep Awake engine, stores, URL router, hotkey models)
-├── Tests/FloewCoreTests/   # 617 SwiftPM unit tests covering core logic & persistence
+├── Tests/FloewCoreTests/   # 705 SwiftPM unit tests covering core logic & persistence
 ├── FloewApp/               # Native SwiftUI + AppKit menu bar app, AX integration,
 │                           #   AppIntents, Keep Awake controller, and Settings UI
 ├── docs/

@@ -14,20 +14,20 @@ struct WhatsNewTab: View {
     private var addedItems: [String] {
         [
             lang.t(
-                "Sound Studio (macOS 14.2+): Per-app CoreAudio mixer with 0%–200% boost limiting, 1-tap Mute & Solo, live VU meters, per-app output routing, and a Show system & helpers toggle.",
-                id: "Sound Studio (macOS 14.2+): Mixer audio per aplikasi dengan limiter boost 0%–200%, Mute & Solo satu klik, VU meter live, routing keluaran per aplikasi, serta tombol tampilkan proses sistem."
+                "Project & Agent Radar: Monitor live AI coding agents (Claude, omp, Antigravity, Codex, Command Code) and builds, inspect Git repositories & worktrees, and safely trash developer caches (DerivedData, target, node_modules).",
+                id: "Project & Agent Radar: Pantau AI coding agent (Claude, omp, Antigravity, Codex, Command Code) & build secara live, cek status Git & worktree, serta bersihkan cache developer dengan aman ke Trash."
             ),
             lang.t(
-                "Ports & Cloudflare Tunnels: Inspect listening ports, group by process, terminate servers safely, or launch Cloudflare Quick and Named Tunnels directly from Floew.",
-                id: "Ports & Cloudflare Tunnels: Pantau port aktif, kelola proses per grup, matikan server dengan aman, atau jalankan Quick dan Named Tunnel Cloudflare langsung dari Floew."
+                "Persistent Agent Bells & Menu Bar Ready Checkmark: Arm any agent once to get 1x macOS sound/banner notifications per finished turn plus a green checkmark on Floew's menu bar icon that auto-opens Radar and clears on click.",
+                id: "Lonceng Agent Persisten & Centang Hijau Menu Bar: Nyalakan lonceng sekali untuk notifikasi 1x per turn selesai lengkap dengan centang hijau di menu bar Floew yang otomatis membuka Radar & hilang saat diklik."
             ),
             lang.t(
-                "Settings → Menu bar customizer: Drag to reorder or toggle which tabs appear in the menu bar panel with a live popover preview.",
-                id: "Pengaturan → Menu bar: Seret untuk mengurutkan atau menyalakan/mematikan tab di panel menu bar lengkap dengan pratinjau langsung."
+                "Menu Bar Lyrics Bar: Clean-room synced karaoke lyrics tucked beside the MacBook notch (default OFF, toggled by 3-finger tap on the menu bar), supporting Spotify, Apple Music, and browser players with LRCLIB/NetEase, offline caching, and JP/KR/ZH romanization.",
+                id: "Menu Bar Lyrics Bar: Lirik karaoke sinkron di samping notch MacBook (default mati, nyala/mati dengan tap 3 jari di menu bar), mendukung Spotify, Apple Music, dan browser dengan LRCLIB/NetEase, cache offline, serta romanisasi JP/KR/ZH."
             ),
             lang.t(
-                "Expandable Launch Apps drawer with a clear Show more / Show less pill when presets have many apps.",
-                id: "Daftar Launch Apps yang bisa diperluas dengan tombol Tampilkan lainnya agar jumlah aplikasi tidak tersembunyi."
+                "Interactive Live Preview Studio & 4-Side Bar Margins: Test Cursor Spotlight click-through live in Settings → Lyrics Bar, customize 4 themes, 1.5pt progress hairline, and fine-tune Left/Right/Top/Bottom margins for dynamic notch apps.",
+                id: "Interactive Live Preview Studio & Margin 4 Sisi: Uji Cursor Spotlight secara live di Pengaturan → Lyrics Bar, pilih 4 tema, garis progres 1.5pt, dan atur margin Kiri/Kanan/Atas/Bawah secara presisi."
             )
         ]
     }
@@ -35,16 +35,16 @@ struct WhatsNewTab: View {
     private var changedItems: [String] {
         [
             lang.t(
-                "Compact icon-only popover tab strip with floating hover labels, GPU-composited sliding carousel, and smooth animated per-tab sizing.",
-                id: "Bar tab popover ringkas berbasis ikon dengan label hover mengambang, transisi karusel mulus, dan animasi tinggi otomatis per tab."
+                "Now Playing & Lyric Sync Card inside the Sound menu bar popover with Play/Pause/Skip, 1-click Lyrics Bar toggle, and ±0.2s sync offset nudges.",
+                id: "Kartu kontrol Now Playing & sinkronisasi lirik di dalam popover Sound dengan tombol Putar/Jeda/Lanjut, toggle Lyrics Bar 1-klik, dan geser offset ±0.2s."
             ),
             lang.t(
-                "Interactive capsule NSMenu device pickers across Output, System sounds, and Microphone so switching audio hardware is unmistakable.",
-                id: "Pemilih perangkat kapsul interaktif untuk Keluaran, Suara sistem, dan Mikrofon agar perpindahan perangkat audio terlihat jelas."
+                "Hysteresis-backed RadarBellTracker eliminates idle CPU notification spam and respects authoritative Herdr idle states.",
+                id: "RadarBellTracker berbasis hysteresis menghilangkan spam notifikasi saat agent idle dan menghormati status idle Herdr."
             ),
             lang.t(
-                "Smaller ~4.8 MB universal DMG, zero idle power-poll wakeups when Keep Awake is off, and fixed cross-manager global hotkeys.",
-                id: "Ukuran DMG universal lebih ramping (~4.8 MB), nol polling baterai saat Keep Awake mati, serta perbaikan pintasan global antar-manager."
+                "Hardened subprocess timeouts, non-blocking agent jump, ephemeral lyric HTTP sessions, and 0% idle CPU footprint when Radar bells & Lyrics Bar are off.",
+                id: "Timeout proses lebih aman, loncat ke agent tanpa freeze UI, sesi HTTP lirik ephemeral, dan 0% beban CPU idle saat fitur tidak aktif."
             )
         ]
     }
@@ -62,8 +62,8 @@ struct WhatsNewTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionEyebrow(lang.t("SUMMARY", id: "RINGKASAN"))
                 Text(lang.t(
-                    "Floew v\(appVersion) expands Floew into a complete macOS command center — adding Sound Studio per-app audio mixing, Ports & Cloudflare Tunnels, customizable menu bar tabs, and major energy & bundle size optimizations.",
-                    id: "Floew v\(appVersion) memperluas Floew menjadi pusat kendali macOS yang lengkap — menghadirkan mixer audio per aplikasi Sound Studio, Ports & Cloudflare Tunnels, kustomisasi tab menu bar, serta penghematan baterai dan ukuran aplikasi."
+                    "Floew v\(appVersion) adds two flagship developer & daily-flow companions — Project & Agent Radar for live AI agent/build monitoring, Git repos, and safe cache cleanup, plus a clean-room Menu Bar Lyrics Bar with Cursor Spotlight and 3-finger tap toggle.",
+                    id: "Floew v\(appVersion) menghadirkan dua fitur unggulan baru — Project & Agent Radar untuk memantau AI agent/build, repo Git, dan pembersihan cache aman, serta Menu Bar Lyrics Bar dengan Cursor Spotlight dan toggle tap 3 jari."
                 ))
                     .font(.system(size: 13))
                     .foregroundStyle(.primary.opacity(0.88))

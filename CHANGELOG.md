@@ -2,6 +2,17 @@
 
 All notable changes to Floew are documented here.
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- **Project & Agent Radar**: Live monitoring of AI coding agents (`Claude`, `omp`, `Antigravity`, `Codex`, `Command Code`) and active builds (`xcodebuild`, `cargo`, `swift`, `npm`/`bun`), Git repository & worktree inspection (clean/modified status, branch, ahead/behind, quick open in Terminal/Editor/Finder/Remote), and safe Trash-based developer cache cleanup (`DerivedData`, `target`, `node_modules`, `.next`, `.build`). Includes Herdr pane integration (`Jump to Agent`), persistent multi-turn notification bells with hysteresis (`RadarBellTracker`), foreground sound+banner notifications with 1-click System Settings permission banner, and a green checkmark menu bar ready indicator that auto-opens Radar and clears on click.
+- **Menu Bar Lyrics Bar**: Clean-room karaoke lyrics pill tucked beside the MacBook notch (or centered safely on external displays), **OFF by default** and toggled via **3-finger tap on the menu bar** (with middle-click fallback and popover toggle). Supports **Spotify**, **Apple Music**, and browser music (**YouTube Music**, **Spotify Web**, **SoundCloud**), synced lyrics from **LRCLIB** + **NetEase YRC** with SHA-256 offline disk caching, **JP/KR/ZH romanization**, **Cursor Spotlight** (default) and **Hide Entire Bar** click-through hover modes, `1.5pt` bottom progress hairline, instrumental **"Up next"** hints, 4 themes (`Album Glow`, `Frosted Glass`, `OLED Pitch`, `Minimal Clean`), live 4-side margin sliders (`Left`/`Right`/`Top`/`Bottom`), an **Interactive Live Preview Studio** in Settings → Lyrics Bar, and a compact Now Playing + `±0.2s` sync card in the Sound popover tab.
+
+### Fixed & Hardened
+- Normalized locale-formatted AppleScript playback timestamps (e.g. `85,76` in Indonesian locale) and added midpoint sampling + `0.6s` polling / `30fps` ticks with in-flight guards and `1.5s` `osascript` timeouts.
+- Fixed mid-song instrumental break detection so slow ballad lines never cut early to *Up next* or revert to the previous lyric line.
+- Moved `RadarProcessScanner.jumpToAgent` subprocess calls off `@MainActor`, switched `LyricsFetcher` to an ephemeral `URLSession` with a 2 MB response cap, and added accessibility labels to Lyrics popover controls.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
