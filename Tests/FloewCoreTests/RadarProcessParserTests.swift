@@ -255,16 +255,60 @@ final class RadarProcessParserTests: XCTestCase {
             .working
         )
         XCTAssertEqual(
-            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 2.0, herdrStatus: nil),
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 5.0, herdrStatus: nil),
             .active
         )
         XCTAssertEqual(
-            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 1.5, herdrStatus: nil),
-            .active
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 4.9, herdrStatus: nil),
+            .idle,
+            "CPU blips below the 5% threshold must not flip an idle agent to active"
         )
         XCTAssertEqual(
             RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 1.4, herdrStatus: "idle"),
             .idle
+        )
+    }
+
+    func testHerdrIdleStatusBeatsHighCPUBlip() {
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 8.0, herdrStatus: "idle"),
+            .idle
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .agy, cpuPercent: 12.0, herdrStatus: "waiting"),
+            .idle
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .claude, cpuPercent: 9.0, herdrStatus: "done"),
+            .idle
+        )
+    }
+
+    func testHerdrStatusNormalization() {
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 0, herdrStatus: "  Idle \n"),
+            .idle
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 0, herdrStatus: "RUNNING"),
+            .working
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 0, herdrStatus: "busy"),
+            .working
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 0, herdrStatus: "ready"),
+            .idle
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 0, herdrStatus: ""),
+            .idle
+        )
+        XCTAssertEqual(
+            RadarProcessParser.resolveStatus(kind: .omp, cpuPercent: 7.0, herdrStatus: "unknown-state"),
+            .active,
+            "unrecognised Herdr states fall back to the CPU heuristic"
         )
     }
 
@@ -372,7 +416,7 @@ final class RadarProcessParserTests: XCTestCase {
     }
 
     func testBuildsEntryFieldsFromProcessAndDirectory() {
-        let process = makeProcess(pid: 503, executable: "/opt/homebrew/bin/omp", cpu: 4.2)
+        let process = makeProcess(pid: 503, executable: "/opt/homebrew/bin/omp", cpu: 6.0)
         let agents = RadarProcessParser.buildAgents(
             processes: [process],
             workingDirectories: [503: "/Users/x/Floew"],
