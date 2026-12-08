@@ -100,6 +100,16 @@ Most Mac setups end up juggling three separate menu bar utilities — one to lau
 
 ## Screenshots
 
+### Settings — Project & Agent Radar
+<p align="center">
+  <img src="docs/screenshots/settings-radar.png" alt="Floew Settings — Project & Agent Radar with Herdr Integration" width="88%" />
+</p>
+
+### Settings — Menu Bar Lyrics Bar (Interactive Live Preview Studio)
+<p align="center">
+  <img src="docs/screenshots/settings-lyrics-bar.png" alt="Floew Settings — Menu Bar Lyrics Bar Live Preview Studio and 3-Finger Tap" width="88%" />
+</p>
+
 ### Settings — Sound Studio (Per-App Mixer & Audio Routing)
 <p align="center">
   <img src="docs/screenshots/settings-sound-studio.png" alt="Floew Settings — Sound Studio Per-App Mixer and Device Pickers" width="88%" />
