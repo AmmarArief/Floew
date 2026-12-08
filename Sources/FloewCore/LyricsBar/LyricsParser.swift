@@ -210,18 +210,42 @@ public enum LyricsParser {
         let line = lines[activeIndex]
         let next = activeIndex + 1 < lines.count ? lines[activeIndex + 1] : nil
 
-        if let next, (next.startTime - line.startTime) > 6.0 {
-            let effectiveActiveEnd = line.endTime ?? min(next.startTime - 4.0, line.startTime + 5.0)
-            if t > effectiveActiveEnd,
-               (next.startTime - t) > 1.5,
-               showInstrumentalUpNext {
-                return .instrumental(upNext: format(next.text))
+        // Mid-song instrumental break:
+        // - If `line.endTime` is explicitly known (YRC or LRC empty end marker),
+        //   only enter instrumental when there is at least a 4s silent gap to `next`.
+        // - If `line.endTime` is nil (plain LRC), only treat gaps >= 10s between
+        //   line starts as an instrumental break after 6.5s so slow ballad lines
+        //   never get cut short.
+        // - Once in `.instrumental`, stay there until `next.startTime` so the UI
+        //   never flickers back to the previous lyric line.
+        var isLongInstrumentalGap = false
+        if let next, showInstrumentalUpNext {
+            if let explicitEnd = line.endTime {
+                if (next.startTime - explicitEnd) >= 4.0 {
+                    isLongInstrumentalGap = true
+                    if t >= explicitEnd {
+                        return .instrumental(upNext: format(next.text))
+                    }
+                }
+            } else if (next.startTime - line.startTime) > 10.0 {
+                isLongInstrumentalGap = true
+                let estimatedEnd = line.startTime + 6.5
+                if t >= estimatedEnd {
+                    return .instrumental(upNext: format(next.text))
+                }
             }
         }
 
-        let effectiveEnd = line.endTime
-            ?? next?.startTime
-            ?? (line.startTime + 5.0)
+        let effectiveEnd: TimeInterval
+        if let explicitEnd = line.endTime {
+            effectiveEnd = explicitEnd
+        } else if isLongInstrumentalGap {
+            effectiveEnd = line.startTime + 6.5
+        } else if let next {
+            effectiveEnd = next.startTime
+        } else {
+            effectiveEnd = line.startTime + 5.0
+        }
 
         let progress: Double
         if line.hasWordTimings {

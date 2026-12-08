@@ -276,6 +276,27 @@ final class LyricsDisplayModeResolverTests: XCTestCase {
         )
     }
 
+    func testMidSongInstrumentalNeverRevertsToPreviousLineBeforeNextStarts() {
+        let document = makeDocument([(0, "A"), (20, "B")])
+
+        // 1 second before "B" starts, must stay on instrumental Up next — never revert to "A".
+        XCTAssertEqual(
+            LyricsParser.resolveDisplayMode(document: document, track: track, at: 19.0),
+            .instrumental(upNext: "B")
+        )
+    }
+
+    func testNormalSlowBalladLineDoesNotCutEarlyToUpNext() {
+        let document = makeDocument([(10, "Slow ballad line"), (17.5, "Next line")])
+
+        let mode = LyricsParser.resolveDisplayMode(document: document, track: track, at: 14.5)
+        if case let .line(text, _, _, _) = mode {
+            XCTAssertEqual(text, "Slow ballad line")
+        } else {
+            XCTFail("Expected active line to stay visible during a 7.5s ballad line, got \(mode)")
+        }
+    }
+
     func testTimingOffsetPositiveAndNegative() {
         let document = makeDocument([(10, "Ten")])
 
