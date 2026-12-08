@@ -52,6 +52,7 @@ struct SettingsRoot: View {
         case sound
         case keepAwake
         case ports
+        case radar
         case hotkeys
         case advanced
         case about
@@ -69,6 +70,7 @@ struct SettingsRoot: View {
             case .sound:       return lang.t("Sound Studio", id: "Sound Studio")
             case .keepAwake:   return "Keep Awake"
             case .ports:       return lang.t("Ports & Tunnels", id: "Port & Tunnel")
+            case .radar:       return "Radar"
             case .hotkeys:     return lang.t("Keyboard shortcuts", id: "Pintasan keyboard")
             case .advanced:    return lang.t("Advanced", id: "Lanjutan")
             case .about:       return lang.t("About", id: "Tentang")
@@ -86,6 +88,7 @@ struct SettingsRoot: View {
             case .sound:       return "speaker.wave.2.fill"
             case .keepAwake:   return "sun.max.fill"
             case .ports:       return "network"
+            case .radar:       return "antenna.radiowaves.left.and.right"
             case .hotkeys:     return "command"
             case .advanced:    return "wrench.and.screwdriver"
             case .about:       return "info.circle"
@@ -103,6 +106,7 @@ struct SettingsRoot: View {
             case .sound:       return "sound volume mixer audio boost solo mute microphone output speaker bluetooth coreaudio suara"
             case .keepAwake:   return "keep awake caffeinate sleep display battery lid power charger pointer timer energi layar baterai tidur"
             case .ports:       return "ports tunnels cloudflare cloudflared local kill lsof tree view dev server portkiller port tunnel lokal"
+            case .radar:       return "radar agents builds projects git repo worktree cache cleaner deriveddata target node_modules herdr omp claude agy commandcode proyek agen"
             case .hotkeys:     return "keyboard shortcuts hotkeys bindings record pintasan"
             case .advanced:    return "advanced backup export import permissions reset accessibility data cadangan izin"
             case .about:       return "about version updates github diagnostics welcome tentang versi pembaruan"
@@ -112,7 +116,7 @@ struct SettingsRoot: View {
     }
 
     private static let essentialsTabs: [Tab] = [.general, .menuBar, .workspaces, .layouts, .interaction]
-    private static let utilityTabs: [Tab] = [.sound, .keepAwake, .ports]
+    private static let utilityTabs: [Tab] = [.sound, .keepAwake, .ports, .radar]
     private static let appTabs: [Tab] = [.hotkeys, .advanced, .about, .whatsNew]
 
     @EnvironmentObject var layoutVM: LayoutStoreViewModel
@@ -121,6 +125,7 @@ struct SettingsRoot: View {
     @EnvironmentObject var keepAwakeController: KeepAwakeController
     @EnvironmentObject var soundStudioController: SoundStudioController
     @EnvironmentObject var portManager: PortManager
+    @EnvironmentObject var radarManager: RadarManager
     @ObservedObject var navigation: SettingsNavigation
     let calendarPermissionRequester: () async -> Bool
     let reopenWelcome: () -> Void
@@ -238,6 +243,11 @@ struct SettingsRoot: View {
                     PortsSettingsTab(
                         controller: portManager,
                         settingsVM: settingsVM
+                    )
+                case .radar:
+                    RadarSettingsTab(
+                        settingsVM: settingsVM,
+                        controller: radarManager
                     )
                 case .hotkeys:
                     HotkeysTab()

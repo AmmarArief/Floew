@@ -24,6 +24,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     private let keepAwakeController: KeepAwakeController
     private let soundStudioController: SoundStudioController
     private let portManager: PortManager
+    private let radarManager: RadarManager
     private let starPrompt: StarPromptTracker
     private let updateChecker: UpdateChecker
     private let updateInstaller: UpdateInstaller
@@ -76,6 +77,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         keepAwakeController: KeepAwakeController,
         soundStudioController: SoundStudioController,
         portManager: PortManager,
+        radarManager: RadarManager,
         starPrompt: StarPromptTracker,
         updateChecker: UpdateChecker,
         updateInstaller: UpdateInstaller
@@ -90,6 +92,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         self.keepAwakeController = keepAwakeController
         self.soundStudioController = soundStudioController
         self.portManager = portManager
+        self.radarManager = radarManager
         self.starPrompt = starPrompt
         self.updateChecker = updateChecker
         self.updateInstaller = updateInstaller
@@ -236,6 +239,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
                 keepAwakeController: keepAwakeController,
                 soundStudioController: soundStudioController,
                 portManager: portManager,
+                radarManager: radarManager,
                 starPrompt: starPrompt,
                 onClose: { [weak self] in
                     self?.close()
@@ -249,6 +253,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             .environmentObject(keepAwakeController)
             .environmentObject(soundStudioController)
             .environmentObject(portManager)
+            .environmentObject(radarManager)
             .environmentObject(updateChecker)
             .environmentObject(updateInstaller)
         )

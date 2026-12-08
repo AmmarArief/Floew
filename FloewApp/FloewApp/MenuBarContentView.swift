@@ -23,6 +23,7 @@ struct MenuBarContentView: View {
     @ObservedObject var keepAwakeController: KeepAwakeController
     @ObservedObject var soundStudioController: SoundStudioController
     @ObservedObject var portManager: PortManager
+    @ObservedObject var radarManager: RadarManager
     @ObservedObject var starPrompt: StarPromptTracker
     var onClose: () -> Void
     var onPreferredHeightChange: (CGFloat) -> Void
@@ -49,6 +50,7 @@ struct MenuBarContentView: View {
         keepAwakeController: KeepAwakeController,
         soundStudioController: SoundStudioController,
         portManager: PortManager,
+        radarManager: RadarManager,
         starPrompt: StarPromptTracker,
         onClose: @escaping () -> Void = {},
         onPreferredHeightChange: @escaping (CGFloat) -> Void = { _ in }
@@ -62,6 +64,7 @@ struct MenuBarContentView: View {
         self.keepAwakeController = keepAwakeController
         self.soundStudioController = soundStudioController
         self.portManager = portManager
+        self.radarManager = radarManager
         self.starPrompt = starPrompt
         self.onClose = onClose
         self.onPreferredHeightChange = onPreferredHeightChange
@@ -254,7 +257,16 @@ struct MenuBarContentView: View {
             }
         case .radar:
             tabPage(tab: .radar, width: width) {
-                EmptyView()
+                RadarPopoverCard(
+                    controller: radarManager,
+                    config: radarBinding,
+                    language: lang,
+                    isVisibleTab: selectedTab == .radar,
+                    onOpenSettings: {
+                        closePanel()
+                        appDelegate.openSettings(tab: .radar)
+                    }
+                )
             }
         case .controls:
             tabPage(tab: .controls, width: width) {
@@ -386,6 +398,8 @@ struct MenuBarContentView: View {
                 : Self.activePillBlue
         case .ports where portManager.activeTunnelCount > 0:
             return Color(red: 0.20, green: 0.80, blue: 0.48)
+        case .radar where radarManager.armedBellCount > 0:
+            return Color(red: 0.96, green: 0.62, blue: 0.16)
         default:
             return nil
         }
@@ -1347,6 +1361,13 @@ struct MenuBarContentView: View {
         Binding(
             get: { settingsStore.ports },
             set: { settingsStore.setPorts($0) }
+        )
+    }
+
+    private var radarBinding: Binding<RadarConfig> {
+        Binding(
+            get: { settingsStore.radar },
+            set: { settingsStore.setRadar($0) }
         )
     }
 

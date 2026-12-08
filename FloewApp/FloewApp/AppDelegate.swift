@@ -87,6 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor
     lazy var portManager: PortManager = PortManager(settingsStore: settingsStore)
 
+    /// Live AI agent / build watcher, Git repo radar, and dev cache cleaner.
+    @MainActor
+    lazy var radarManager: RadarManager = RadarManager(settingsStore: settingsStore)
+
     /// Launch at login controller (`SMAppService.mainApp`).
     @MainActor
     lazy var launchAtLogin: LaunchAtLoginController = LaunchAtLoginController()
@@ -108,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             keepAwakeController: keepAwakeController,
             soundStudioController: soundStudioController,
             portManager: portManager,
+            radarManager: radarManager,
             launchAtLogin: launchAtLogin,
             updateChecker: updateChecker,
             calendarPermissionRequester: { [weak self] in
@@ -337,6 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             keepAwakeController: keepAwakeController,
             soundStudioController: soundStudioController,
             portManager: portManager,
+            radarManager: radarManager,
             starPrompt: starPrompt,
             updateChecker: updateChecker,
             updateInstaller: updateInstaller
@@ -404,6 +410,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             notifier: notifier
         )
 
+        radarManager.onWatchedProcessFinished = { [weak self] title, body in
+            self?.coordinator.notification?.notify(title: title, body: body)
+        }
+
         updateChecker.onNewVersionDiscovered = { [weak self] version in
             guard let self else { return }
             let lang = self.settingsStore.language
@@ -445,6 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         keepAwakeController.cleanupOnTerminate()
         soundStudioController.cleanupOnTerminate()
         portManager.cleanupOnTerminate()
+        radarManager.cleanupOnTerminate()
         windowPositionRecorder?.stop()
         workspaceAppPolicyEnforcer?.stop()
         triggerSupervisor?.stop()
