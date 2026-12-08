@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import FloewCore
 
 struct MenuBarContentView: View {
@@ -24,6 +25,8 @@ struct MenuBarContentView: View {
     @ObservedObject var soundStudioController: SoundStudioController
     @ObservedObject var portManager: PortManager
     @ObservedObject var radarManager: RadarManager
+    /// Sent by `MenuBarPopoverController` on every `show()`.
+    let radarAutoOpenSignal: PassthroughSubject<Void, Never>
     @ObservedObject var starPrompt: StarPromptTracker
     var onClose: () -> Void
     var onPreferredHeightChange: (CGFloat) -> Void
@@ -51,6 +54,7 @@ struct MenuBarContentView: View {
         soundStudioController: SoundStudioController,
         portManager: PortManager,
         radarManager: RadarManager,
+        radarAutoOpenSignal: PassthroughSubject<Void, Never> = PassthroughSubject(),
         starPrompt: StarPromptTracker,
         onClose: @escaping () -> Void = {},
         onPreferredHeightChange: @escaping (CGFloat) -> Void = { _ in }
@@ -65,10 +69,13 @@ struct MenuBarContentView: View {
         self.soundStudioController = soundStudioController
         self.portManager = portManager
         self.radarManager = radarManager
+        self.radarAutoOpenSignal = radarAutoOpenSignal
         self.starPrompt = starPrompt
         self.onClose = onClose
         self.onPreferredHeightChange = onPreferredHeightChange
-        self._selectedTab = State(initialValue: settingsStore.menuBar.visibleTabs.first ?? .fastLaunch)
+        let tabs = settingsStore.menuBar.visibleTabs
+        let startsOnRadar = radarManager.readyAgentCount > 0 && tabs.contains(.radar)
+        self._selectedTab = State(initialValue: startsOnRadar ? .radar : (tabs.first ?? .fastLaunch))
     }
 
     private var visibleTabs: [MenuTab] {
@@ -121,6 +128,15 @@ struct MenuBarContentView: View {
         .background(popoverBackdrop)
         .preferredColorScheme(settingsStore.general.appearance.swiftUIColorScheme)
         .onExitCommand { closePanel() }
+        .onReceive(radarAutoOpenSignal) {
+            guard radarManager.readyAgentCount > 0,
+                  visibleTabs.contains(.radar),
+                  selectedTab != .radar else { return }
+            let oldIndex = visibleTabs.firstIndex(of: selectedTab) ?? 0
+            let newIndex = visibleTabs.firstIndex(of: .radar) ?? 0
+            tabTransitionDirection = newIndex >= oldIndex ? 1 : -1
+            withAnimation(tabSpring) { selectedTab = .radar }
+        }
     }
 
     @ViewBuilder
@@ -355,6 +371,7 @@ struct MenuBarContentView: View {
                     isSelected: selectedTab == tab,
                     isHovered: hoveredTab == tab,
                     activeDotColor: activeDotColor(for: tab),
+                    activeCheckmark: tab == .radar && radarManager.readyAgentCount > 0,
                     namespace: tabIndicatorNS,
                     hoverNamespace: tabHoverNS,
                     onHoverChanged: { isOver in
@@ -1548,6 +1565,7 @@ private struct TabBarSegmentButton: View {
     let isSelected: Bool
     let isHovered: Bool
     var activeDotColor: Color? = nil
+    var activeCheckmark: Bool = false
     let namespace: Namespace.ID
     let hoverNamespace: Namespace.ID
     let onHoverChanged: (Bool) -> Void
@@ -1595,7 +1613,12 @@ private struct TabBarSegmentButton: View {
                     Image(systemName: systemName)
                         .font(.system(size: 13.5, weight: .semibold))
                         .symbolEffect(.bounce.up.byLayer, options: .speed(1.3), value: isSelected && !reduceMotion)
-                    if let dotColor = activeDotColor {
+                    if activeCheckmark {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 8.5, weight: .heavy))
+                            .foregroundStyle(RadarUI.emerald)
+                            .offset(x: 3.5, y: -2.5)
+                    } else if let dotColor = activeDotColor {
                         Circle()
                             .fill(dotColor)
                             .frame(width: 5.5, height: 5.5)
