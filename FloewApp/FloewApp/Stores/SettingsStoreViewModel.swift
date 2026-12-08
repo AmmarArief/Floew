@@ -19,6 +19,7 @@ final class SettingsStoreViewModel: ObservableObject {
     @Published private(set) var ports: PortsConfig
     @Published private(set) var menuBar: MenuBarConfig
     @Published private(set) var sound: SoundConfig
+    @Published private(set) var radar: RadarConfig
     /// Set by `AppDelegate` so toggling `diagnosticsEnabled` from the
     /// AboutTab can drain the writer + delete artifacts (off) or recreate
     /// the writer with a fresh salt (on). Async because disable awaits
@@ -38,6 +39,7 @@ final class SettingsStoreViewModel: ObservableObject {
         self.ports = store.ports
         self.menuBar = store.menuBar
         self.sound = store.sound
+        self.radar = store.radar
         let weakSelf = WeakBox(self)
         self.token = store.onChange {
             Task { @MainActor in
@@ -52,6 +54,7 @@ final class SettingsStoreViewModel: ObservableObject {
                 strong.ports = strong.store.ports
                 strong.menuBar = strong.store.menuBar
                 strong.sound = strong.store.sound
+                strong.radar = strong.store.radar
             }
         }
     }
@@ -90,6 +93,12 @@ final class SettingsStoreViewModel: ObservableObject {
         guard config != store.sound else { return }
         self.sound = config
         try? store.setSound(config)
+    }
+
+    func setRadar(_ config: RadarConfig) {
+        guard config != store.radar else { return }
+        self.radar = config
+        try? store.setRadar(config)
     }
 
     func setDiagnosticsEnabled(_ value: Bool) async {

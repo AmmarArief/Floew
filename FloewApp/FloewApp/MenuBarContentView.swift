@@ -252,6 +252,10 @@ struct MenuBarContentView: View {
                     }
                 )
             }
+        case .radar:
+            tabPage(tab: .radar, width: width) {
+                EmptyView()
+            }
         case .controls:
             tabPage(tab: .controls, width: width) {
                 controlsCard

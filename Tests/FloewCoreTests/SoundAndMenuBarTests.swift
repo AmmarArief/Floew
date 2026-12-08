@@ -369,7 +369,7 @@ final class MenuBarConfigTests: XCTestCase {
             tabOrder: [.awake, .awake, .ports],
             enabledTabs: [.ports, .ports, .fastLaunch]
         )
-        XCTAssertEqual(config.tabOrder, [.awake, .ports, .fastLaunch, .layouts, .sound, .controls])
+        XCTAssertEqual(config.tabOrder, [.awake, .ports, .fastLaunch, .layouts, .sound, .radar, .controls])
         XCTAssertEqual(config.enabledTabs, [.ports, .fastLaunch])
         XCTAssertEqual(config.visibleTabs, [.ports, .fastLaunch])
     }
@@ -412,8 +412,10 @@ final class MenuBarConfigTests: XCTestCase {
         """
         let config = try JSONDecoder().decode(MenuBarConfig.self, from: Data(legacy.utf8))
         XCTAssertTrue(config.isEnabled(.sound))
+        XCTAssertTrue(config.isEnabled(.radar))
         XCTAssertTrue(config.visibleTabs.contains(.sound))
-        XCTAssertEqual(config.visibleTabs.last, .sound)
+        XCTAssertTrue(config.visibleTabs.contains(.radar))
+        XCTAssertEqual(Array(config.visibleTabs.suffix(2)), [.sound, .radar])
     }
 
     func testLegacyJSONWithoutMenuBarFieldsFallsBackToDefault() throws {
@@ -435,7 +437,7 @@ final class MenuBarConfigTests: XCTestCase {
 
     func testMenuBarMovingNegativeIndexClampsAndBoundaryNudgingIsNoOp() {
         var config = MenuBarConfig(
-            tabOrder: [.fastLaunch, .layouts, .awake, .sound, .ports, .controls],
+            tabOrder: [.fastLaunch, .layouts, .awake, .sound, .ports, .radar, .controls],
             enabledTabs: [.fastLaunch, .sound]
         )
         config = config.moving(tab: .sound, to: -5)
@@ -446,8 +448,10 @@ final class MenuBarConfigTests: XCTestCase {
         let beforeBoundaryNudge = config
         config = config.nudging(tab: .sound, by: -1)
         XCTAssertEqual(config, beforeBoundaryNudge)
-        config = config.nudging(tab: .controls, by: 1)
-        XCTAssertEqual(config, beforeBoundaryNudge)
+        if let lastTab = config.tabOrder.last {
+            config = config.nudging(tab: lastTab, by: 1)
+            XCTAssertEqual(config, beforeBoundaryNudge)
+        }
     }
 
     func testSettingsStoreSetMenuBarRoundTripAndNonEmptyFallback() throws {
