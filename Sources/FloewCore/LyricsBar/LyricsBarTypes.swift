@@ -41,7 +41,10 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
     public var autoHideWhenPaused: Bool
     public var enableRomanization: Bool
     public var enableBrowserSources: Bool
+    public var marginLeft: Double
     public var notchTrailingMargin: Double
+    public var marginTop: Double
+    public var marginBottom: Double
     public var toggleHotkey: HotkeyBinding?
 
     public init(
@@ -58,7 +61,10 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         autoHideWhenPaused: Bool = false,
         enableRomanization: Bool = true,
         enableBrowserSources: Bool = true,
+        marginLeft: Double = 38,
         notchTrailingMargin: Double = 64,
+        marginTop: Double = 0,
+        marginBottom: Double = 0,
         toggleHotkey: HotkeyBinding? = nil
     ) {
         self.theme = theme
@@ -74,7 +80,10 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         self.autoHideWhenPaused = autoHideWhenPaused
         self.enableRomanization = enableRomanization
         self.enableBrowserSources = enableBrowserSources
-        self.notchTrailingMargin = min(max(notchTrailingMargin, 6), 140)
+        self.marginLeft = min(max(marginLeft, 0), 160)
+        self.notchTrailingMargin = min(max(notchTrailingMargin, 0), 160)
+        self.marginTop = min(max(marginTop, 0), 12)
+        self.marginBottom = min(max(marginBottom, 0), 12)
         self.toggleHotkey = toggleHotkey
     }
 
@@ -94,7 +103,10 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         case autoHideWhenPaused
         case enableRomanization
         case enableBrowserSources
+        case marginLeft
         case notchTrailingMargin
+        case marginTop
+        case marginBottom
         case toggleHotkey
     }
 
@@ -115,7 +127,10 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
             autoHideWhenPaused: try c.decodeIfPresent(Bool.self, forKey: .autoHideWhenPaused) ?? d.autoHideWhenPaused,
             enableRomanization: try c.decodeIfPresent(Bool.self, forKey: .enableRomanization) ?? d.enableRomanization,
             enableBrowserSources: try c.decodeIfPresent(Bool.self, forKey: .enableBrowserSources) ?? d.enableBrowserSources,
+            marginLeft: try c.decodeIfPresent(Double.self, forKey: .marginLeft) ?? d.marginLeft,
             notchTrailingMargin: try c.decodeIfPresent(Double.self, forKey: .notchTrailingMargin) ?? d.notchTrailingMargin,
+            marginTop: try c.decodeIfPresent(Double.self, forKey: .marginTop) ?? d.marginTop,
+            marginBottom: try c.decodeIfPresent(Double.self, forKey: .marginBottom) ?? d.marginBottom,
             toggleHotkey: try c.decodeIfPresent(HotkeyBinding.self, forKey: .toggleHotkey) ?? d.toggleHotkey
         )
     }

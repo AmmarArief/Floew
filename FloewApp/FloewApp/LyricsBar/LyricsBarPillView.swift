@@ -423,8 +423,14 @@ struct LyricsBarPillView: View {
             Color(white: 0.04)
                 .opacity(config.pillOpacity)
         case .minimalClean:
-            (colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.05))
-                .opacity(config.pillOpacity)
+            // Frosted menu-matched backdrop that cleanly hides underlying app
+            // menus while staying minimal and borderless; Cursor Spotlight still
+            // punches through transparently on hover.
+            ZStack {
+                Rectangle().fill(.ultraThickMaterial)
+                (colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.32))
+            }
+            .opacity(config.pillOpacity)
         }
     }
 
@@ -455,8 +461,7 @@ struct LyricsBarPillView: View {
             shape
                 .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
         case .minimalClean:
-            shape
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
+            EmptyView()
         }
     }
 

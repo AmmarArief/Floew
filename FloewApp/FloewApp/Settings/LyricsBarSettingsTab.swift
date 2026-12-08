@@ -533,13 +533,48 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
 
                     SettingsDivider()
 
-                    sliderBlock(
-                        title: lang.t("Notch Right Margin", id: "Jarak Kanan dari Notch"),
-                        valueText: "\(Int(config.notchTrailingMargin.rounded())) pt",
-                        value: doubleBinding(\.notchTrailingMargin),
-                        range: 6...140,
-                        step: 2
-                    )
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(lang.t("Bar Margins (Live)", id: "Margin Bar (Live)"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 16),
+                                GridItem(.flexible(), spacing: 16)
+                            ],
+                            spacing: 12
+                        ) {
+                            sliderBlock(
+                                title: lang.t("Left Margin", id: "Margin Kiri"),
+                                valueText: "\(Int(config.marginLeft.rounded())) pt",
+                                value: doubleBinding(\.marginLeft),
+                                range: 0...160,
+                                step: 2
+                            )
+                            sliderBlock(
+                                title: lang.t("Right Margin", id: "Margin Kanan"),
+                                valueText: "\(Int(config.notchTrailingMargin.rounded())) pt",
+                                value: doubleBinding(\.notchTrailingMargin),
+                                range: 0...160,
+                                step: 2
+                            )
+                            sliderBlock(
+                                title: lang.t("Top Margin", id: "Margin Atas"),
+                                valueText: "\(Int(config.marginTop.rounded())) pt",
+                                value: doubleBinding(\.marginTop),
+                                range: 0...12,
+                                step: 1
+                            )
+                            sliderBlock(
+                                title: lang.t("Bottom Margin", id: "Margin Bawah"),
+                                valueText: "\(Int(config.marginBottom.rounded())) pt",
+                                value: doubleBinding(\.marginBottom),
+                                range: 0...12,
+                                step: 1
+                            )
+                        }
+                    }
 
                     SettingsDivider()
 

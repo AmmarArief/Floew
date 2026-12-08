@@ -119,18 +119,22 @@ final class LyricsBarPanelController<Controller: LyricsBarManaging> {
     /// notch utilities), or a safe centered zone on external / non-notch displays.
     func frameForPill(on screen: NSScreen) -> NSRect {
         let menuBarHeight = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
-        let height = menuBarHeight
-        let y = screen.frame.maxY - height
+        let config = controller.config
+        let topInset = CGFloat(config.marginTop)
+        let bottomInset = CGFloat(config.marginBottom)
+        let height = max(16, menuBarHeight - topInset - bottomInset)
+        let y = screen.frame.maxY - topInset - height
 
         if let leftArea = screen.auxiliaryTopLeftArea {
-            let startX = leftArea.minX + 38
-            let trailingMargin = CGFloat(controller.config.notchTrailingMargin)
-            let endX = leftArea.maxX - trailingMargin
-            let width = max(140, endX - startX)
+            let startX = leftArea.minX + CGFloat(config.marginLeft)
+            let endX = leftArea.maxX - CGFloat(config.notchTrailingMargin)
+            let width = max(120, endX - startX)
             return NSRect(x: startX, y: y, width: width, height: height)
         }
 
-        let width = min(460, screen.frame.width * 0.36)
+        let baseWidth = min(460, screen.frame.width * 0.36)
+        let horizontalTrim = CGFloat(config.marginLeft + config.notchTrailingMargin) * 0.5
+        let width = max(160, baseWidth - horizontalTrim + 50)
         let x = screen.frame.midX - width / 2
         return NSRect(x: x, y: y, width: width, height: height)
     }
