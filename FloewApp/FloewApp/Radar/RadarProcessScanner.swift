@@ -29,14 +29,18 @@ final class RadarProcessScanner {
         if
             let address = agent.herdrTerminalAddress,
             !address.isEmpty,
-            let herdrCommand = RadarProcessRuntime.resolveTool("herdr-app")
+            let herdrCommand = RadarProcessRuntime.resolveTool("herdr-app"),
+            let payloadData = try? JSONSerialization.data(withJSONObject: ["terminal": address]),
+            let payload = String(data: payloadData, encoding: .utf8)
         {
-            _ = RadarProcessRuntime.run(
-                executable: herdrCommand,
-                arguments: ["do", "pane.focus", "{\"terminal\":\"\(address)\"}"],
-                timeout: RadarProcessRuntime.timeout
-            )
             activateApplication(named: "Herdr")
+            Task.detached(priority: .userInitiated) {
+                _ = RadarProcessRuntime.run(
+                    executable: herdrCommand,
+                    arguments: ["do", "pane.focus", payload],
+                    timeout: RadarProcessRuntime.timeout
+                )
+            }
             return
         }
 
@@ -55,11 +59,13 @@ final class RadarProcessScanner {
         case .warp:
             applicationName = "Warp"
         }
-        _ = RadarProcessRuntime.run(
-            executable: "/usr/bin/open",
-            arguments: ["-a", applicationName, workingDirectory],
-            timeout: RadarProcessRuntime.timeout
-        )
+        Task.detached(priority: .userInitiated) {
+            _ = RadarProcessRuntime.run(
+                executable: "/usr/bin/open",
+                arguments: ["-a", applicationName, workingDirectory],
+                timeout: RadarProcessRuntime.timeout
+            )
+        }
     }
 
     @MainActor

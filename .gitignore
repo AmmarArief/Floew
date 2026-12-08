@@ -43,6 +43,7 @@ APPLE_DEVELOPER_SETUP*.md
 .superpowers/
 .worktrees/
 .briefs/
+.commandcode/
 
 .env
 .env/*

@@ -158,18 +158,18 @@ final class RadarProcessParserTests: XCTestCase {
         let output = """
         p103
         fcwd
-        n/Users/ammar/Documents/Coding/Floew
+        n/Users/me/Documents/Coding/Floew
         p104
         fcwd
-        n/Users/ammar/Documents/Coding/My Project
+        n/Users/me/Documents/Coding/My Project
         p105
         f1
-        n/Users/ammar/Library/Logs/foo.log
+        n/Users/me/Library/Logs/foo.log
         """
         let directories = RadarProcessParser.parseWorkingDirectories(lsofOutput: output)
         XCTAssertEqual(directories.count, 2)
-        XCTAssertEqual(directories[103], "/Users/ammar/Documents/Coding/Floew")
-        XCTAssertEqual(directories[104], "/Users/ammar/Documents/Coding/My Project")
+        XCTAssertEqual(directories[103], "/Users/me/Documents/Coding/Floew")
+        XCTAssertEqual(directories[104], "/Users/me/Documents/Coding/My Project")
         XCTAssertNil(directories[105], "non-cwd file descriptors are ignored")
     }
 

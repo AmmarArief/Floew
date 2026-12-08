@@ -35,6 +35,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
     private var lastFetchedCacheKey: String?
     private var offsetsByTrack: [String: Double] = [:]
     private var activeScreen: NSScreen?
+    private var isPolling = false
 
     private static let mediaPollInterval: TimeInterval = 0.6
     private static let displayTickInterval: TimeInterval = 1.0 / 30.0
@@ -60,7 +61,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
                     self.syncGestureMonitor()
                     self.recomputeDisplayState()
                     self.syncPanelVisibility()
-                    self.panelController.relayoutIfShown()
+                    if self.isVisible { self.panelController.relayoutIfShown() }
                 }
             }
         }
@@ -179,7 +180,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
         try? settingsStore.setLyricsBar(next)
         syncGestureMonitor()
         syncPanelVisibility()
-        panelController.relayoutIfShown()
+        if isVisible { panelController.relayoutIfShown() }
         recomputeDisplayState()
     }
 
@@ -197,6 +198,10 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
     // MARK: - Polling & Lyrics Resolution
 
     private func pollNowPlaying() async {
+        guard !isPolling else { return }
+        isPolling = true
+        defer { isPolling = false }
+
         let includeBrowsers = config.enableBrowserSources
         let track = await mediaMonitor.fetchNowPlaying(includeBrowsers: includeBrowsers)
         let previousKey = currentTrack?.cacheKey

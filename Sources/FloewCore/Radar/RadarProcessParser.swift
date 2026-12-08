@@ -24,10 +24,6 @@ public struct RadarRawProcess: Equatable, Hashable, Sendable {
         self.executable = executable
         self.arguments = arguments
     }
-
-    public var commandLine: String {
-        arguments.isEmpty ? executable : executable + " " + arguments
-    }
 }
 
 /// Git repository root + branch resolved from a process working directory.
@@ -350,13 +346,6 @@ public enum RadarProcessParser {
             current = parent
         }
         return nil
-    }
-
-    public static func resolveBranch(
-        startingAt directory: String,
-        fileManager: FileManager = .default
-    ) -> String? {
-        resolveGitContext(startingAt: directory, fileManager: fileManager)?.branch
     }
 
     // MARK: - Formatting & sorting

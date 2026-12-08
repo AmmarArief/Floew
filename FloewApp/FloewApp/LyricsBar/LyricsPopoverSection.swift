@@ -292,8 +292,23 @@ struct LyricsPopoverSection<Controller: LyricsBarManaging>: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(transportAccessibilityLabel(for: kind))
+        .help(transportAccessibilityLabel(for: kind))
         .onHover { hovering in
             hoveringTransport = hovering ? kind : (hoveringTransport == kind ? nil : hoveringTransport)
+        }
+    }
+
+    private func transportAccessibilityLabel(for kind: TransportButton) -> String {
+        switch kind {
+        case .previous:
+            return language.t("Previous track", id: "Lagu sebelumnya")
+        case .playPause:
+            return (controller.currentTrack?.isPlaying ?? false)
+                ? language.t("Pause", id: "Jeda")
+                : language.t("Play", id: "Putar")
+        case .next:
+            return language.t("Next track", id: "Lagu berikutnya")
         }
     }
 
@@ -349,12 +364,14 @@ struct LyricsPopoverSection<Controller: LyricsBarManaging>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(language.t("Adjust lyric sync \(title)", id: "Geser sinkron lirik \(title)"))
+        .help(language.t("Adjust lyric sync \(title)", id: "Geser sinkron lirik \(title)"))
     }
 
     private var langOffsetLabel: String {
         let offset = controller.timingOffsetSeconds
         let value = abs(offset) < 0.05 ? "0.0s" : String(format: "%+.1fs", offset)
-        return language.t("Sync", id: "Sync") + " " + value
+        return language.t("Sync", id: "Sinkron") + " " + value
     }
 }
 

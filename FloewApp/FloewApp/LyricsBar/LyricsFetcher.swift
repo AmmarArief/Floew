@@ -127,13 +127,8 @@ nonisolated final class LyricsFetcher: Sendable {
         }
 
         struct Song: Decodable {
-            struct Artist: Decodable {
-                let name: String?
-            }
-
             let id: Int64?
             let name: String?
-            let artists: [Artist]?
             let duration: Int64?
         }
 
@@ -227,6 +222,16 @@ nonisolated final class LyricsFetcher: Sendable {
 
     // MARK: - Networking
 
+    private static let maxResponseBytes = 2 * 1024 * 1024
+
+    private static let ephemeralSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = requestTimeout
+        config.timeoutIntervalForResource = requestTimeout
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     private static func fetchJSONData(
         from url: URL,
         headers: [String: String] = [:]
@@ -241,9 +246,10 @@ nonisolated final class LyricsFetcher: Sendable {
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await ephemeralSession.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse,
-                  (200..<300).contains(httpResponse.statusCode) else {
+                  (200..<300).contains(httpResponse.statusCode),
+                  data.count <= maxResponseBytes else {
                 return nil
             }
             return data

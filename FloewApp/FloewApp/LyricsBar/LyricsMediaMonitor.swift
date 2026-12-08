@@ -357,6 +357,8 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
         }
     }
 
+    private static let appleScriptTimeout: TimeInterval = 1.5
+
     private static func runAppleScriptSynchronously(_ source: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -372,8 +374,19 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
             return nil
         }
 
+        let killer = DispatchWorkItem {
+            if process.isRunning {
+                process.terminate()
+            }
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(
+            deadline: .now() + appleScriptTimeout,
+            execute: killer
+        )
+
         let data = standardOutput.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        killer.cancel()
 
         guard process.terminationStatus == 0,
               let output = String(data: data, encoding: .utf8) else {
