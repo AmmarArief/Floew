@@ -43,6 +43,9 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
             }
 
             headerStatus
+            if controller.isNotificationPermissionDenied {
+                notificationPermissionBanner
+            }
             modeSwitcher
 
             popoverDivider
@@ -799,6 +802,53 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(RadarUI.coral.opacity(0.28), lineWidth: 0.75)
+        )
+    }
+
+    private var notificationPermissionBanner: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "bell.slash.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(RadarUI.amber)
+
+            Text(
+                lang.t(
+                    "macOS notifications are off for Floew.",
+                    id: "Notifikasi macOS mati untuk Floew."
+                )
+            )
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.92))
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 4)
+
+            Button {
+                controller.openNotificationSettings()
+            } label: {
+                Text(lang.t("Enable", id: "Aktifkan"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(RadarUI.amber)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(RadarUI.amber.opacity(0.16))
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(lang.t("Open macOS Notification Settings", id: "Buka Pengaturan Notifikasi macOS"))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(RadarUI.amber.opacity(0.11))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(RadarUI.amber.opacity(0.28), lineWidth: 0.75)
         )
     }
 

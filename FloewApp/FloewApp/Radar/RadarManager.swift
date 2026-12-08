@@ -2,6 +2,7 @@ import Combine
 import FloewCore
 import class FloewCore.Cancellable
 import Foundation
+import UserNotifications
 
 /// Coordinates live AI agent / build scanning, Git repository discovery, safe
 /// developer cache trashing, and zero-idle-cost completion notifications for
@@ -17,6 +18,7 @@ final class RadarManager: ObservableObject, RadarManaging {
     @Published private(set) var isScanningRepos = false
     @Published private(set) var isScanningCaches = false
     @Published private(set) var lastError: String?
+    @Published private(set) var isNotificationPermissionDenied = false
 
     var armedBellCount: Int { armedBells.count }
 
@@ -127,6 +129,7 @@ final class RadarManager: ObservableObject, RadarManaging {
         }
         agents = updated
         syncBellWatcherTimer()
+        await refreshNotificationPermissionStatus()
     }
 
     private func scanRepos(force: Bool) async {
@@ -162,6 +165,7 @@ final class RadarManager: ObservableObject, RadarManaging {
     // MARK: - Bell Watcher (Zero Idle Drain)
 
     func toggleBell(pid: Int32) {
+        var didArm = false
         if armedBells[pid] != nil {
             armedBells.removeValue(forKey: pid)
         } else if let entry = agents.first(where: { $0.pid == pid }) {
@@ -170,14 +174,19 @@ final class RadarManager: ObservableObject, RadarManaging {
                 isBuild: entry.kind.isBuild,
                 wasBusy: entry.status.isBusy
             )
+            didArm = true
         }
         for idx in agents.indices where agents[idx].pid == pid {
             agents[idx].isBellArmed = armedBells[pid] != nil
         }
         syncBellWatcherTimer()
+        if didArm {
+            Task { await ensureNotificationPermission() }
+        }
     }
 
     func armAllRunningBuilds() {
+        var armedAny = false
         for idx in agents.indices where agents[idx].kind.isBuild || agents[idx].status == .building {
             let entry = agents[idx]
             armedBells[entry.pid] = ArmedBellState(
@@ -186,20 +195,42 @@ final class RadarManager: ObservableObject, RadarManaging {
                 wasBusy: entry.status.isBusy
             )
             agents[idx].isBellArmed = true
+            armedAny = true
         }
         syncBellWatcherTimer()
+        if armedAny {
+            Task { await ensureNotificationPermission() }
+        }
+    }
+
+    func openNotificationSettings() {
+        NotificationHelper.openSystemNotificationSettings()
+    }
+
+    private func ensureNotificationPermission() async {
+        let status = await NotificationHelper.ensureAuthorization()
+        isNotificationPermissionDenied = (status == .denied)
+    }
+
+    private func refreshNotificationPermissionStatus() async {
+        let status = await NotificationHelper.authorizationStatus()
+        isNotificationPermissionDenied = (status == .denied)
     }
 
     private func evaluateArmedBells(against liveAgents: [RadarAgentEntry]) {
         guard !armedBells.isEmpty else { return }
         let byPID = Dictionary(uniqueKeysWithValues: liveAgents.map { ($0.pid, $0) })
         let lang = settingsStore.language
-        var finishedPIDs: [Int32] = []
+        var exitedPIDs: [Int32] = []
 
         for (pid, var state) in armedBells {
             if let current = byPID[pid] {
                 if state.wasBusy && current.status == .idle {
-                    finishedPIDs.append(pid)
+                    // Keep the bell armed across turns until the user turns it
+                    // off manually or the process exits, resetting `wasBusy` so
+                    // the next turn notifies again when it finishes.
+                    state.wasBusy = false
+                    armedBells[pid] = state
                     onWatchedProcessFinished?(
                         lang.t("\(state.title) finished", id: "\(state.title) selesai"),
                         lang.t("Session is now idle and ready for review.", id: "Sesi sudah idle dan siap dicek.")
@@ -209,7 +240,7 @@ final class RadarManager: ObservableObject, RadarManaging {
                     armedBells[pid] = state
                 }
             } else {
-                finishedPIDs.append(pid)
+                exitedPIDs.append(pid)
                 let body = state.isBuild
                     ? lang.t("Build process exited.", id: "Proses build telah selesai.")
                     : lang.t("Agent process exited.", id: "Proses agent telah berakhir.")
@@ -220,7 +251,7 @@ final class RadarManager: ObservableObject, RadarManaging {
             }
         }
 
-        for pid in finishedPIDs {
+        for pid in exitedPIDs {
             armedBells.removeValue(forKey: pid)
         }
     }

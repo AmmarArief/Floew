@@ -15,6 +15,7 @@ protocol RadarManaging: ObservableObject {
     var isScanningCaches: Bool { get }
     var lastError: String? { get }
     var armedBellCount: Int { get }
+    var isNotificationPermissionDenied: Bool { get }
 
     func refreshAgents() async
     func forceRefreshAgents() async
@@ -34,5 +35,6 @@ protocol RadarManaging: ObservableObject {
 
     func trashCache(_ cache: RadarCacheEntry) async
     func trashAllCaches() async
+    func openNotificationSettings()
     func clearError()
 }

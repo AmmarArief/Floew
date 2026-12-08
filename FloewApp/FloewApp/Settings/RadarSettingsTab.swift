@@ -112,6 +112,40 @@ struct RadarSettingsTab<Controller: RadarManaging>: View {
                 }
             }
 
+            if controller.isNotificationPermissionDenied {
+                HStack(spacing: 10) {
+                    Image(systemName: "bell.slash.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(RadarSettingsPalette.amber)
+                    Text(
+                        lang.t(
+                            "macOS notifications are off for Floew. Enable them to receive agent completion alerts.",
+                            id: "Notifikasi macOS untuk Floew sedang mati. Aktifkan agar peringatan selesai dari agent muncul."
+                        )
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.primary.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    SettingsPillButton(
+                        title: lang.t("Notification Settings", id: "Pengaturan Notifikasi"),
+                        systemImage: "bell.badge"
+                    ) {
+                        controller.openNotificationSettings()
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(RadarSettingsPalette.amber.opacity(0.11))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(RadarSettingsPalette.amber.opacity(0.28), lineWidth: 0.75)
+                )
+            }
+
             if let errorMessage = controller.lastError {
                 errorBanner(message: errorMessage)
             }
@@ -701,6 +735,7 @@ struct RadarSettingsTab<Controller: RadarManaging>: View {
 private enum RadarSettingsPalette {
     static let accent = Color(red: 0.145, green: 0.455, blue: 0.955)
     static let emerald = Color(red: 0.20, green: 0.80, blue: 0.48)
+    static let amber = Color(red: 0.96, green: 0.62, blue: 0.16)
     static let coral = Color(red: 0.96, green: 0.36, blue: 0.36)
 }
 
