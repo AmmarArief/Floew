@@ -218,6 +218,9 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         host.view.window?.makeKey()
         radarAutoOpenSubject.send()
+        if radarManager.readyAgentCount > 0 {
+            radarManager.clearAllReadyAgents()
+        }
         installDismissMonitors()
     }
 
@@ -343,7 +346,7 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
             source: source,
             tint: tint,
             toolTip: toolTip,
-            squareLength: !(hasBadge || source == .floew),
+            squareLength: !(hasBadge || source == .floew || hasReadyAgent),
             hasReadyAgent: hasReadyAgent
         )
         guard presentation != lastPresentation else { return }
@@ -459,33 +462,36 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
         )
     }
 
-    /// Composites a heavy emerald `checkmark` onto the status glyph's top-right
-    /// corner. Without a Keep Awake tint the glyph is masked with
-    /// `NSColor.labelColor` inside a drawing-handler image, so it follows the
-    /// menu bar's Dark/Light appearance while the mark stays green.
+    /// Composites a heavy emerald `checkmark` beside the status glyph's top-right
+    /// corner with clean breathing room. Without a Keep Awake tint the glyph is
+    /// masked with `NSColor.labelColor` inside a drawing-handler image, so it
+    /// follows the menu bar's Dark/Light appearance while the mark stays green.
     private func readyStatusImage(source: StatusIconSource, tint: NSColor?, size: NSSize) -> NSImage? {
         guard let base = statusBaseImage(source: source) else { return nil }
         let color = tint.map { $0.usingColorSpace(.sRGB) ?? $0 }
+        let trailingPad: CGFloat = 7
+        let canvasSize = NSSize(width: size.width + trailingPad, height: size.height)
         let key = TintedImageKey(
             source: source,
             redComponent: Double(color?.redComponent ?? 0),
             greenComponent: Double(color?.greenComponent ?? 0),
             blueComponent: Double(color?.blueComponent ?? 0),
             alphaComponent: Double(color?.alphaComponent ?? 0),
-            width: Double(size.width),
-            height: Double(size.height),
+            width: Double(canvasSize.width),
+            height: Double(canvasSize.height),
             hasReadyMark: true
         )
         if let cached = cachedTintedImages[key] { return cached }
         let drawRect = aspectFitDrawRect(source: source, base: base, size: size)
-        let image = NSImage(size: size, flipped: false) { rect in
+        let glyphRect = NSRect(origin: .zero, size: size)
+        let image = NSImage(size: canvasSize, flipped: false) { rect in
             base.draw(in: drawRect)
             if let color {
                 color.set()
             } else {
                 NSColor.labelColor.set()
             }
-            rect.fill(using: .sourceAtop)
+            glyphRect.fill(using: .sourceAtop)
             Self.drawReadyCheckmark(in: rect)
             return true
         }
@@ -495,15 +501,15 @@ final class MenuBarPopoverController: NSObject, NSPopoverDelegate {
     }
 
     private static func drawReadyCheckmark(in rect: NSRect) {
-        let configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .heavy)
+        let configuration = NSImage.SymbolConfiguration(pointSize: 8.5, weight: .heavy)
             .applying(NSImage.SymbolConfiguration(paletteColors: [readyEmerald]))
         guard let mark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration) else { return }
         let markSize = mark.size
         guard markSize.width > 0, markSize.height > 0 else { return }
         let origin = NSPoint(
-            x: rect.maxX - markSize.width + 1,
-            y: rect.maxY - markSize.height + 0.5
+            x: rect.maxX - markSize.width,
+            y: rect.maxY - markSize.height - 0.5
         )
         mark.draw(in: NSRect(origin: origin, size: markSize))
     }
