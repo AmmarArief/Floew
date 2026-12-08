@@ -106,7 +106,9 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
     """
 
     private static func fetchSpotifyTrack() async -> NowPlayingTrack? {
+        let start = Date()
         guard let output = await runAppleScript(spotifyScript) else { return nil }
+        let sampleTime = start.addingTimeInterval(Date().timeIntervalSince(start) / 2)
         let fields = output
             .split(separator: fieldSeparator, maxSplits: 5, omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -127,7 +129,8 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
             duration: durationMilliseconds / 1000,
             position: position,
             isPlaying: state == "playing",
-            source: .spotify
+            source: .spotify,
+            sampledAt: sampleTime
         )
     }
 
@@ -163,7 +166,9 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
     """
 
     private static func fetchAppleMusicTrack() async -> NowPlayingTrack? {
+        let start = Date()
         guard let output = await runAppleScript(appleMusicScript) else { return nil }
+        let sampleTime = start.addingTimeInterval(Date().timeIntervalSince(start) / 2)
         let fields = output
             .split(separator: fieldSeparator, maxSplits: 5, omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -180,7 +185,8 @@ nonisolated final class LyricsMediaMonitor: @unchecked Sendable {
             duration: parseNumber(fields[4]),
             position: parseNumber(fields[5]),
             isPlaying: state == "playing",
-            source: .appleMusic
+            source: .appleMusic,
+            sampledAt: sampleTime
         )
     }
 

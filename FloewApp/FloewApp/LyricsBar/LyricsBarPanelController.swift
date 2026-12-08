@@ -114,24 +114,31 @@ final class LyricsBarPanelController<Controller: LyricsBarManaging> {
 
     // MARK: - Frame
 
-    /// Positions the pill over the menu bar: past the Apple logo on notched
-    /// MacBooks, or a safe centered zone on external / non-notch displays.
+    /// Positions the pill flush across the full menu bar height: past the Apple
+    /// logo on notched MacBooks (respecting `notchTrailingMargin` for dynamic
+    /// notch utilities), or a safe centered zone on external / non-notch displays.
     func frameForPill(on screen: NSScreen) -> NSRect {
         let menuBarHeight = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
-        let height = max(18, min(30, menuBarHeight - 4))
-        let y = screen.frame.maxY - (menuBarHeight + height) / 2
+        let height = menuBarHeight
+        let y = screen.frame.maxY - height
 
         if let leftArea = screen.auxiliaryTopLeftArea {
             let startX = leftArea.minX + 38
-            // Keep clear breathing room before the notch so the pill never bleeds into it.
-            let endX = leftArea.maxX - 18
-            let width = max(120, endX - startX)
+            let trailingMargin = CGFloat(controller.config.notchTrailingMargin)
+            let endX = leftArea.maxX - trailingMargin
+            let width = max(140, endX - startX)
             return NSRect(x: startX, y: y, width: width, height: height)
         }
 
         let width = min(460, screen.frame.width * 0.36)
         let x = screen.frame.midX - width / 2
         return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    func relayoutIfShown() {
+        guard isShown, let screen = currentScreen ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        layout(on: screen)
+        refreshCursor()
     }
 
     private func layout(on screen: NSScreen) {

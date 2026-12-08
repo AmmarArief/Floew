@@ -41,6 +41,7 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
     public var autoHideWhenPaused: Bool
     public var enableRomanization: Bool
     public var enableBrowserSources: Bool
+    public var notchTrailingMargin: Double
     public var toggleHotkey: HotkeyBinding?
 
     public init(
@@ -57,6 +58,7 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         autoHideWhenPaused: Bool = false,
         enableRomanization: Bool = true,
         enableBrowserSources: Bool = true,
+        notchTrailingMargin: Double = 64,
         toggleHotkey: HotkeyBinding? = nil
     ) {
         self.theme = theme
@@ -72,6 +74,7 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         self.autoHideWhenPaused = autoHideWhenPaused
         self.enableRomanization = enableRomanization
         self.enableBrowserSources = enableBrowserSources
+        self.notchTrailingMargin = min(max(notchTrailingMargin, 6), 140)
         self.toggleHotkey = toggleHotkey
     }
 
@@ -91,6 +94,7 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
         case autoHideWhenPaused
         case enableRomanization
         case enableBrowserSources
+        case notchTrailingMargin
         case toggleHotkey
     }
 
@@ -111,6 +115,7 @@ public struct LyricsBarConfig: Codable, Equatable, Sendable {
             autoHideWhenPaused: try c.decodeIfPresent(Bool.self, forKey: .autoHideWhenPaused) ?? d.autoHideWhenPaused,
             enableRomanization: try c.decodeIfPresent(Bool.self, forKey: .enableRomanization) ?? d.enableRomanization,
             enableBrowserSources: try c.decodeIfPresent(Bool.self, forKey: .enableBrowserSources) ?? d.enableBrowserSources,
+            notchTrailingMargin: try c.decodeIfPresent(Double.self, forKey: .notchTrailingMargin) ?? d.notchTrailingMargin,
             toggleHotkey: try c.decodeIfPresent(HotkeyBinding.self, forKey: .toggleHotkey) ?? d.toggleHotkey
         )
     }

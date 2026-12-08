@@ -36,8 +36,10 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
     private var offsetsByTrack: [String: Double] = [:]
     private var activeScreen: NSScreen?
 
-    private static let mediaPollInterval: TimeInterval = 1.2
-    private static let displayTickInterval: TimeInterval = 1.0 / 15.0
+    private static let mediaPollInterval: TimeInterval = 0.6
+    private static let displayTickInterval: TimeInterval = 1.0 / 30.0
+    /// Small lead compensation for player reporting + UI frame pipeline latency.
+    private static let defaultSyncLeadSeconds: TimeInterval = 0.15
 
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
@@ -58,6 +60,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
                     self.syncGestureMonitor()
                     self.recomputeDisplayState()
                     self.syncPanelVisibility()
+                    self.panelController.relayoutIfShown()
                 }
             }
         }
@@ -176,6 +179,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
         try? settingsStore.setLyricsBar(next)
         syncGestureMonitor()
         syncPanelVisibility()
+        panelController.relayoutIfShown()
         recomputeDisplayState()
     }
 
@@ -290,7 +294,7 @@ final class LyricsBarManager: ObservableObject, LyricsBarManaging {
             document: currentDocument,
             track: track,
             at: position,
-            timingOffset: timingOffsetSeconds,
+            timingOffset: timingOffsetSeconds + Self.defaultSyncLeadSeconds,
             showInstrumentalUpNext: config.showInstrumentalUpNext,
             enableRomanization: config.enableRomanization
         )

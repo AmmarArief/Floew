@@ -131,9 +131,9 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
 
     private var previewCanvas: some View {
         GeometryReader { geo in
-            let notchWidth = min(140, geo.size.width * 0.22)
-            let leftZone = max(0, (geo.size.width - notchWidth) / 2)
-            let pillWidth = max(150, min(leftZone - 52, 360))
+            let notchWidth = min(104, geo.size.width * 0.18)
+            let rightEdgeBeforeNotch = max(240, geo.size.width * 0.68)
+            let pillWidth = max(210, rightEdgeBeforeNotch - 44)
 
             ZStack(alignment: .top) {
                 previewWallpaper
@@ -152,7 +152,9 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
                     style: .continuous
                 )
                 .fill(Color.black)
-                .frame(width: notchWidth, height: 17)
+                .frame(width: notchWidth, height: 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, rightEdgeBeforeNotch + 10)
 
                 Text(
                     config.hoverMode == .cursorSpotlight
@@ -256,8 +258,7 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
                 }
             Spacer(minLength: 0)
         }
-        .padding(.leading, 44)
-        .padding(.vertical, 3)
+        .padding(.leading, 36)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
@@ -284,53 +285,49 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
                 : time.truncatingRemainder(dividingBy: cycle) / cycle
             pillBody(width: width, progress: progress, time: time)
         }
-        .frame(width: width, height: 24)
+        .frame(width: width, height: 30)
     }
 
     private func pillBody(width: CGFloat, progress: Double, time: Double) -> some View {
-        HStack(spacing: 7) {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return HStack(spacing: 7) {
             previewVisualizer(time: time)
 
             karaokeText(progress: progress)
+                .layoutPriority(1)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 6)
 
             if config.showTrackTitle {
                 Text("Heaven · Afgan")
                     .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(pillForeground.opacity(0.62))
                     .lineLimit(1)
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white, location: 0),
-                                .init(color: .white, location: 0.7),
-                                .init(color: .clear, location: 1)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .foregroundStyle(pillForeground)
         .padding(.horizontal, 11)
-        .padding(.bottom, config.showProgressHairline ? 4 : 0)
-        .frame(width: width, height: 24)
+        .padding(.bottom, config.showProgressHairline ? 2 : 0)
+        .frame(width: width, height: 30)
         .background(pillBackground)
-        .clipShape(Capsule())
+        .clipShape(shape)
+        .overlay(
+            shape.stroke(Color.white.opacity(0.14), lineWidth: 0.75)
+        )
         .overlay(alignment: .bottom) {
             if config.showProgressHairline {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(pillForeground.opacity(0.18))
+                        Capsule().fill(pillForeground.opacity(0.16))
                         Capsule()
                             .fill(pillForeground.opacity(0.85))
                             .frame(width: geo.size.width * progress)
                     }
                 }
                 .frame(height: 1.5)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 2)
             }
         }
     }
@@ -532,6 +529,16 @@ struct LyricsBarSettingsTab<Controller: LyricsBarManaging>: View {
                         value: doubleBinding(\.fontSize),
                         range: 10.5...16.0,
                         step: 0.5
+                    )
+
+                    SettingsDivider()
+
+                    sliderBlock(
+                        title: lang.t("Notch Right Margin", id: "Jarak Kanan dari Notch"),
+                        valueText: "\(Int(config.notchTrailingMargin.rounded())) pt",
+                        value: doubleBinding(\.notchTrailingMargin),
+                        range: 6...140,
+                        step: 2
                     )
 
                     SettingsDivider()

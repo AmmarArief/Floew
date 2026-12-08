@@ -226,15 +226,16 @@ struct LyricsBarPillView: View {
     }
 
     private var pillCore: some View {
-        content
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return content
             .padding(.horizontal, 12)
-            .padding(.vertical, 3)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background { themeBackground }
             .overlay { themeBorder }
             .overlay(alignment: .bottom) { progressHairline }
-            .clipShape(Capsule(style: .continuous))
-            .contentShape(Capsule(style: .continuous))
+            .clipShape(shape)
+            .contentShape(shape)
     }
 
     // MARK: - Content
@@ -428,15 +429,16 @@ struct LyricsBarPillView: View {
     }
 
     @ViewBuilder private var themeBorder: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         switch config.theme {
         case .albumGlow:
-            Capsule(style: .continuous)
+            shape
                 .strokeBorder(
                     LinearGradient(
                         stops: [
-                            .init(color: .white.opacity(0.55), location: 0.0),
+                            .init(color: .white.opacity(0.45), location: 0.0),
                             .init(color: .white.opacity(0.06), location: 0.55),
-                            .init(color: .white.opacity(0.32), location: 1.0)
+                            .init(color: .white.opacity(0.26), location: 1.0)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -444,16 +446,16 @@ struct LyricsBarPillView: View {
                     lineWidth: 0.75
                 )
         case .frostedGlass:
-            Capsule(style: .continuous)
+            shape
                 .strokeBorder(
                     colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
                     lineWidth: 0.75
                 )
         case .oledPitch:
-            Capsule(style: .continuous)
+            shape
                 .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
         case .minimalClean:
-            Capsule(style: .continuous)
+            shape
                 .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75)
         }
     }

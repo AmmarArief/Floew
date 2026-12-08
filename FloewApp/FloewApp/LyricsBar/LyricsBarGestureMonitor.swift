@@ -3,35 +3,6 @@ import Foundation
 
 // MARK: - MultitouchSupport ABI
 
-/// Mirrors the private `MTTouch` record. Only `normalized.position`,
-/// `fingerID`, and `timestamp` are read; the remaining fields keep the
-/// struct layout aligned with the framework's.
-nonisolated struct MTTouch {
-    var normalized: MTVector
-    var size: Int32
-    var fingerID: Int32
-    var handID: Int32
-    var angle: Float
-    var majorAxis: Float
-    var minorAxis: Float
-    var absolute: MTVector
-    var unknown1: Int32
-    var density: Float
-    var state: Int32
-    var unknown2: Int32
-    var timestamp: Double
-}
-
-nonisolated struct MTVector {
-    var position: MTPoint
-    var velocity: MTPoint
-}
-
-nonisolated struct MTPoint {
-    var x: Float
-    var y: Float
-}
-
 private typealias MTContactCallbackFunction = @convention(c) (
     Int32,
     UnsafeMutableRawPointer?,
@@ -51,30 +22,27 @@ private typealias MTDeviceStopFunction = @convention(c) (UnsafeMutableRawPointer
 // MARK: - Frame tracking
 
 /// Owns the gesture state read by the MultitouchSupport C callback, which runs
-/// on a framework thread. All state is serialized by `lock`.
+/// on a framework thread. Uses only the ABI-stable `(count, timestamp)` callback
+/// parameters so private `MTTouch` struct layout differences can never break tap
+/// recognition across macOS versions.
 nonisolated final class ThreeFingerTapRegistry: @unchecked Sendable {
     static let shared = ThreeFingerTapRegistry()
 
-    fileprivate static let contactFrameCallback: MTContactCallbackFunction = { _, touches, count, timestamp, _ in
+    fileprivate static let contactFrameCallback: MTContactCallbackFunction = { _, _, count, timestamp, _ in
         ThreeFingerTapRegistry.shared.processFrame(
             count: Int(count),
-            timestamp: timestamp,
-            touches: touches
+            timestamp: timestamp
         )
         return 0
     }
 
-    private static let maximumTapDuration: TimeInterval = 0.35
-    private static let maximumTravel: Double = 0.08
-    private static let maximumTouchCount = 32
+    private static let maximumTapDuration: TimeInterval = 0.45
 
     private let lock = NSLock()
     private weak var monitor: LyricsBarGestureMonitor?
     private var isTracking = false
     private var startTimestamp: TimeInterval = 0
     private var peakCount = 0
-    private var travel: Double = 0
-    private var lastPositions: [Int32: CGPoint] = [:]
 
     func setMonitor(_ monitor: LyricsBarGestureMonitor?) {
         lock.lock()
@@ -86,20 +54,24 @@ nonisolated final class ThreeFingerTapRegistry: @unchecked Sendable {
         lock.lock()
         isTracking = false
         peakCount = 0
-        travel = 0
-        lastPositions.removeAll()
         lock.unlock()
     }
 
-    func processFrame(count: Int, timestamp: TimeInterval, touches: UnsafeMutableRawPointer?) {
+    func processFrame(count: Int, timestamp: TimeInterval) {
         lock.lock()
         var didRecognize = false
         if count <= 0 {
             if isTracking {
                 didRecognize = finishGesture(at: timestamp)
             }
-        } else if let touches {
-            track(count: min(count, Self.maximumTouchCount), timestamp: timestamp, touches: touches)
+        } else {
+            if !isTracking {
+                isTracking = true
+                startTimestamp = timestamp
+                peakCount = count
+            } else if count > peakCount {
+                peakCount = count
+            }
         }
         let target = didRecognize ? monitor : nil
         lock.unlock()
@@ -110,46 +82,14 @@ nonisolated final class ThreeFingerTapRegistry: @unchecked Sendable {
         }
     }
 
-    private func track(count: Int, timestamp: TimeInterval, touches: UnsafeMutableRawPointer) {
-        let points = touches.assumingMemoryBound(to: MTTouch.self)
-
-        if !isTracking {
-            isTracking = true
-            startTimestamp = timestamp
-            peakCount = count
-            travel = 0
-            lastPositions.removeAll()
-        } else if count > peakCount {
-            peakCount = count
-        }
-
-        var nextPositions: [Int32: CGPoint] = [:]
-        nextPositions.reserveCapacity(count)
-        for index in 0..<count {
-            let touch = points[index]
-            let position = CGPoint(
-                x: Double(touch.normalized.position.x),
-                y: Double(touch.normalized.position.y)
-            )
-            if let previous = lastPositions[touch.fingerID] {
-                travel += hypot(position.x - previous.x, position.y - previous.y)
-            }
-            nextPositions[touch.fingerID] = position
-        }
-        lastPositions = nextPositions
-    }
-
     private func finishGesture(at endTimestamp: TimeInterval) -> Bool {
         let duration = endTimestamp - startTimestamp
         let recognized = peakCount == 3
             && duration >= 0
             && duration <= Self.maximumTapDuration
-            && travel < Self.maximumTravel
 
         isTracking = false
         peakCount = 0
-        travel = 0
-        lastPositions.removeAll()
         return recognized
     }
 }
@@ -279,7 +219,7 @@ final class LyricsBarGestureMonitor {
         for screen in NSScreen.screens {
             guard screen.frame.contains(location) else { continue }
             let menuBarHeight = max(28, screen.frame.maxY - screen.visibleFrame.maxY)
-            if location.y >= screen.frame.maxY - menuBarHeight {
+            if location.y >= screen.frame.maxY - menuBarHeight - 8 {
                 return screen
             }
         }
