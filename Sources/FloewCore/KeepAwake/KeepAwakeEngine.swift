@@ -80,6 +80,28 @@ public enum KeepAwakeEngine: Sendable {
         }
         return batteryPercent <= threshold
     }
+
+    /// Resolves the set of macOS power assertions Keep Awake must hold.
+    ///
+    /// When active with `allowDisplaySleep == false`, holds BOTH
+    /// `.preventSystemSleep` and `.preventDisplaySleep` (matching `caffeinate -di`)
+    /// so the system stays awake even if the display dims or locks.
+    public static func requiredAssertions(
+        isActive: Bool,
+        isPausedForLock: Bool,
+        allowDisplaySleep: Bool
+    ) -> Set<KeepAwakeAssertionKind> {
+        guard isActive, !isPausedForLock else { return [] }
+        return allowDisplaySleep
+            ? [.preventSystemSleep]
+            : [.preventSystemSleep, .preventDisplaySleep]
+    }
+}
+
+/// Logical macOS IOKit power assertions managed by `KeepAwakeController`.
+public enum KeepAwakeAssertionKind: Hashable, Sendable {
+    case preventSystemSleep
+    case preventDisplaySleep
 }
 
 /// Pure, testable state machine for Keep Awake sessions and automation reconciliation.

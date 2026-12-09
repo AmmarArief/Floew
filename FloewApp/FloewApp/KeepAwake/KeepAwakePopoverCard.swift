@@ -304,6 +304,7 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
 
     private var displaySleepCapsule: some View {
         let allowsSleep = config.allowDisplaySleep
+        let warnDisplaySleep = allowsSleep && controller.isActive
         return Button {
             withAnimation(.easeOut(duration: 0.16)) {
                 config.allowDisplaySleep.toggle()
@@ -312,14 +313,16 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
             HStack(spacing: 5) {
                 Image(systemName: allowsSleep ? "moon.zzz.fill" : "sun.max.fill")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(allowsSleep ? .secondary : accent)
+                    .foregroundStyle(
+                        warnDisplaySleep ? Self.warningAmber : (allowsSleep ? .secondary : accent)
+                    )
                 Text(
                     allowsSleep
                         ? language.t("Display sleep", id: "Layar mati")
                         : language.t("Screen on", id: "Layar nyala")
                 )
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.primary.opacity(0.88))
+                .foregroundStyle(warnDisplaySleep ? Self.warningAmber : .primary.opacity(0.88))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             }
@@ -329,15 +332,17 @@ struct KeepAwakePopoverCard<Controller: KeepAwakeManaging>: View {
             .background(
                 Capsule()
                     .fill(
-                        hoveringDisplayCapsule
-                            ? Color.primary.opacity(0.12)
-                            : Color.primary.opacity(0.065)
+                        warnDisplaySleep
+                            ? Self.warningAmber.opacity(hoveringDisplayCapsule ? 0.20 : 0.13)
+                            : (hoveringDisplayCapsule ? Color.primary.opacity(0.12) : Color.primary.opacity(0.065))
                     )
             )
             .overlay(
                 Capsule()
                     .stroke(
-                        hoveringDisplayCapsule ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08),
+                        warnDisplaySleep
+                            ? Self.warningAmber.opacity(0.36)
+                            : (hoveringDisplayCapsule ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08)),
                         lineWidth: 0.75
                     )
             )

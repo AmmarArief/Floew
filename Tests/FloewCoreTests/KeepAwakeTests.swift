@@ -602,4 +602,38 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertEqual(untilState.activeDuration, .until(hour: 0, minute: 15))
         XCTAssertEqual(untilState.remainingSeconds, 4500)
     }
+
+    func testRequiredAssertionsHoldBothSystemAndDisplayWhenScreenStaysOn() {
+        // Holding ONLY PreventUserIdleDisplaySleep allows idle system sleep if
+        // the screen locks or turns off; Screen On mode must hold BOTH assertions
+        // (matching `caffeinate -di`).
+        let screenOn = KeepAwakeEngine.requiredAssertions(
+            isActive: true,
+            isPausedForLock: false,
+            allowDisplaySleep: false
+        )
+        XCTAssertEqual(screenOn, [.preventSystemSleep, .preventDisplaySleep])
+
+        let displaySleepAllowed = KeepAwakeEngine.requiredAssertions(
+            isActive: true,
+            isPausedForLock: false,
+            allowDisplaySleep: true
+        )
+        XCTAssertEqual(displaySleepAllowed, [.preventSystemSleep])
+
+        XCTAssertTrue(
+            KeepAwakeEngine.requiredAssertions(
+                isActive: false,
+                isPausedForLock: false,
+                allowDisplaySleep: false
+            ).isEmpty
+        )
+        XCTAssertTrue(
+            KeepAwakeEngine.requiredAssertions(
+                isActive: true,
+                isPausedForLock: true,
+                allowDisplaySleep: false
+            ).isEmpty
+        )
+    }
 }

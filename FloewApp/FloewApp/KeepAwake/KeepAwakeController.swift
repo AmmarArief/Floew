@@ -25,9 +25,7 @@ final class KeepAwakeController: KeepAwakeManaging {
     private let settingsStore: SettingsStore
     private var state = KeepAwakeSessionState()
 
-    private var assertionID: IOPMAssertionID = 0
-    private var hasAssertion: Bool = false
-    private var activeAssertionType: String? = nil
+    private var activeAssertions: [KeepAwakeAssertionKind: IOPMAssertionID] = [:]
 
     private var isMonitoring: Bool = false
     private var isTerminating: Bool = false
@@ -273,55 +271,64 @@ final class KeepAwakeController: KeepAwakeManaging {
     }
 
     private func syncSleepAssertion() {
-        let shouldHoldAssertion = state.isActive && !state.isPausedForLock
-        guard shouldHoldAssertion else {
+        let desired = KeepAwakeEngine.requiredAssertions(
+            isActive: state.isActive,
+            isPausedForLock: state.isPausedForLock,
+            allowDisplaySleep: settingsStore.keepAwake.allowDisplaySleep
+        )
+        guard !desired.isEmpty else {
             releaseSleepAssertion()
             return
         }
 
-        let desiredType = settingsStore.keepAwake.allowDisplaySleep
-            ? (kIOPMAssertionTypePreventUserIdleSystemSleep as String)
-            : (kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
-
-        if hasAssertion && activeAssertionType == desiredType {
-            return
+        // Release any assertion kinds no longer requested (e.g., display sleep toggled on).
+        for kind in Array(activeAssertions.keys) where !desired.contains(kind) {
+            if let id = activeAssertions.removeValue(forKey: kind) {
+                IOPMAssertionRelease(id)
+            }
         }
 
-        releaseSleepAssertion()
-
-        var newAssertionID: IOPMAssertionID = 0
-        let status = IOPMAssertionCreateWithName(
-            desiredType as CFString,
-            IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "Floew Keep Awake" as CFString,
-            &newAssertionID
-        )
-
-        if status == kIOReturnSuccess {
-            assertionID = newAssertionID
-            hasAssertion = true
-            activeAssertionType = desiredType
-        } else {
-            state.stop()
-            isActive = false
-            isPausedForLock = false
-            activeDuration = nil
-            activationReason = nil
-            remainingSeconds = nil
-            totalSeconds = nil
-            lastError = settingsStore.language.t(
-                "Unable to activate macOS sleep assertion (IOReturn \(status)).",
-                id: "Gagal mengaktifkan penjagaan tidur macOS (IOReturn \(status))."
+        // Create any missing assertions so Screen On holds BOTH System + Display sleep locks.
+        for kind in desired where activeAssertions[kind] == nil {
+            let cfType: CFString = switch kind {
+            case .preventSystemSleep:
+                kIOPMAssertionTypePreventUserIdleSystemSleep as CFString
+            case .preventDisplaySleep:
+                kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString
+            }
+            var newAssertionID: IOPMAssertionID = 0
+            let status = IOPMAssertionCreateWithName(
+                cfType,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                "Floew Keep Awake" as CFString,
+                &newAssertionID
             )
+            if status == kIOReturnSuccess {
+                activeAssertions[kind] = newAssertionID
+            } else {
+                releaseSleepAssertion()
+                state.stop()
+                isActive = false
+                isPausedForLock = false
+                activeDuration = nil
+                activationReason = nil
+                remainingSeconds = nil
+                totalSeconds = nil
+                lastError = settingsStore.language.t(
+                    "Unable to activate macOS sleep assertion (IOReturn \(status)).",
+                    id: "Gagal mengaktifkan penjagaan tidur macOS (IOReturn \(status))."
+                )
+                return
+            }
         }
     }
 
     private func releaseSleepAssertion() {
-        guard hasAssertion else { return }
-        IOPMAssertionRelease(assertionID)
-        assertionID = 0
-        hasAssertion = false
-        activeAssertionType = nil
+        guard !activeAssertions.isEmpty else { return }
+        for id in activeAssertions.values {
+            IOPMAssertionRelease(id)
+        }
+        activeAssertions.removeAll()
     }
 
     private func syncCountdownTimer() {
