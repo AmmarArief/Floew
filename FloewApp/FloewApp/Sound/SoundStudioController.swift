@@ -83,11 +83,15 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     // MARK: - Refresh
 
     func refreshAll() {
+        refreshAll(overrideDefaultOutputUID: nil)
+    }
+
+    private func refreshAll(overrideDefaultOutputUID: String?) {
         outputDevices = hal.outputDevices()
         inputDevices = hal.inputDevices()
         availableOutputUIDs = Set(outputDevices.map(\.uid))
 
-        selectedOutputDeviceUID = hal.defaultOutputDeviceUID()
+        selectedOutputDeviceUID = overrideDefaultOutputUID ?? hal.defaultOutputDeviceUID()
         selectedSystemSoundDeviceUID = hal.defaultSystemOutputDeviceUID()
         selectedInputDeviceUID = hal.defaultInputDeviceUID()
 
@@ -103,7 +107,7 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
 
     func selectOutputDevice(uid: String) {
         hal.setDefaultOutputDevice(uid: uid)
-        refreshAll()
+        refreshAll(overrideDefaultOutputUID: uid)
     }
 
     func selectSystemSoundDevice(uid: String) {
@@ -120,10 +124,21 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
 
     func setMasterVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
-        if hal.setOutputVolume(clamped) {
-            masterVolume = clamped
+        let targetVolume = clamped <= SoundDSP.silenceThreshold ? 0 : clamped
+        if hal.setOutputVolume(targetVolume) {
+            masterVolume = targetVolume
         } else if let actual = hal.outputVolume() {
             masterVolume = actual
+        }
+        if let muteTarget = SoundTapPolicy.masterMuteTarget(
+            forVolume: targetVolume,
+            currentlyMuted: isMasterMuted
+        ) {
+            if hal.setOutputMuted(muteTarget) {
+                isMasterMuted = muteTarget
+            } else if let actual = hal.isOutputMuted() {
+                isMasterMuted = actual
+            }
         }
     }
 
@@ -138,10 +153,21 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
 
     func setInputVolume(_ volume: Double) {
         let clamped = min(max(volume, 0), 1)
-        if hal.setInputVolume(clamped) {
-            inputVolume = clamped
+        let targetVolume = clamped <= SoundDSP.silenceThreshold ? 0 : clamped
+        if hal.setInputVolume(targetVolume) {
+            inputVolume = targetVolume
         } else if let actual = hal.inputVolume() {
             inputVolume = actual
+        }
+        if let muteTarget = SoundTapPolicy.masterMuteTarget(
+            forVolume: targetVolume,
+            currentlyMuted: isInputMuted
+        ) {
+            if hal.setInputMuted(muteTarget) {
+                isInputMuted = muteTarget
+            } else if let actual = hal.isInputMuted() {
+                isInputMuted = actual
+            }
         }
     }
 
@@ -184,8 +210,16 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
     func setAppVolume(bundleID: String, volume: Double) {
         guard let index = appEntries.firstIndex(where: { $0.bundleID == bundleID }) else { return }
         let clamped = min(max(volume, 0), soundConfig.maxVolumeMultiplier)
-        appEntries[index].volume = clamped
-        updatePreference(bundleID: bundleID) { $0.volume = clamped }
+        let targetVolume = clamped <= SoundDSP.silenceThreshold ? 0 : clamped
+        appEntries[index].volume = targetVolume
+        let shouldUnmute = appEntries[index].isMuted && targetVolume > SoundDSP.silenceThreshold
+        if shouldUnmute {
+            appEntries[index].isMuted = false
+        }
+        updatePreference(bundleID: bundleID) {
+            $0.volume = targetVolume
+            if shouldUnmute { $0.isMuted = false }
+        }
         refreshTaps()
         schedulePersist()
     }
@@ -431,6 +465,7 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
                 continue
             }
             activeBundleIDs.insert(entry.bundleID)
+            let mode: SoundTapMode = hasCustomState ? .mix : .meterOnly
             let preferredOutputUID = entry.outputDeviceUID.flatMap {
                 availableOutputUIDs.contains($0) ? $0 : nil
             }
@@ -443,8 +478,10 @@ final class SoundStudioController: ObservableObject, SoundStudioManaging {
             engine.ensureTap(
                 bundleID: entry.bundleID,
                 processObjectIDs: processIDs,
+                mode: mode,
                 preferredOutputUID: preferredOutputUID,
                 defaultOutputUID: selectedOutputDeviceUID,
+                availableOutputUIDs: availableOutputUIDs,
                 gain: gain
             )
         }

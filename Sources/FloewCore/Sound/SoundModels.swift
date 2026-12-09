@@ -214,6 +214,31 @@ public enum AudioProcessClassifier {
         }
         return true
     }
+
+    /// Resolves a multi-process helper (such as `com.brave.Browser.helper` or
+    /// `com.hnc.Discord.helper.Renderer`) back to its running regular parent
+    /// app so all audio-producing helper PIDs are grouped and tapped together
+    /// under one user-facing mixer row.
+    ///
+    /// Matches by longest `<parentBundleID>.` prefix among currently running
+    /// regular apps (`runningRegularApps: [bundleID: localizedName]`).
+    public static func resolveParentApp(
+        bundleID: String,
+        runningRegularApps: [String: String]
+    ) -> (bundleID: String, appName: String)? {
+        let lowerTarget = bundleID.lowercased()
+        var bestMatch: (bundleID: String, appName: String)?
+        for (parentID, parentName) in runningRegularApps {
+            let lowerParent = parentID.lowercased()
+            guard !lowerParent.isEmpty, lowerTarget != lowerParent else { continue }
+            guard lowerTarget.hasPrefix(lowerParent + ".") else { continue }
+            if let current = bestMatch, current.bundleID.count >= parentID.count {
+                continue
+            }
+            bestMatch = (parentID, parentName)
+        }
+        return bestMatch
+    }
 }
 
 /// Row-visibility rules shared by the popover and Settings mixer.

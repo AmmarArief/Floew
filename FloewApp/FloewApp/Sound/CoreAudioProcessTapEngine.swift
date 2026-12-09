@@ -5,12 +5,14 @@ import os
 
 /// Per-app CoreAudio Process Tap engine (macOS 14.2+).
 ///
-/// Each tap pairs a private `CATapDescription(stereoMixdownOfProcesses:)` with
-/// a private aggregate device whose main output is the target hardware device.
-/// The real-time IOProc copies tap input to hardware output through
-/// `SoundDSP.softLimitedSample(_:gain:)` while publishing a peak level for the
-/// VU meter. The render block never allocates: gain/peak live in a small
-/// lock-protected box allocated when the tap is created.
+/// Supports two distinct tap modes via `SoundTapMode`:
+/// - `.meterOnly`: listen-only (`CATapMuteBehavior.unmuted`) tap with no
+///   hardware output subdevice, so observing VU bars never mutes, reroutes,
+///   or glitches audio playback.
+/// - `.mix`: active mixing (`CATapMuteBehavior.mutedWhenTapped`) tap paired
+///   with a private aggregate device clocked from the target hardware output.
+///   Applies click-free gain ramping and `SoundDSP.softLimitedSample(_:gain:)`,
+///   and fast-paths exact digital silence at 0%.
 @available(macOS 14.2, *)
 final class CoreAudioProcessTapEngine {
     /// Set to `false` when CoreAudio reports that creating a process tap failed
@@ -21,10 +23,11 @@ final class CoreAudioProcessTapEngine {
     private struct TapState {
         let bundleID: String
         let processObjectIDs: [AudioObjectID]
+        let mode: SoundTapMode
         let tapID: AudioObjectID
         let aggregateDeviceID: AudioObjectID
         let ioProcID: AudioDeviceIOProcID
-        let activeOutputUID: String
+        let activeOutputUID: String?
         let preferredOutputUID: String?
         let params: TapAudioParams
     }
@@ -34,15 +37,17 @@ final class CoreAudioProcessTapEngine {
     /// thread so render callbacks never block on main-thread UI updates.
     private final class TapAudioParams: @unchecked Sendable {
         private let lock: UnsafeMutablePointer<os_unfair_lock_s>
-        private var _gain: Float
-        private var _lastRenderGain: Float
+        private var _targetGain: Float
+        private var _renderTargetGain: Float
+        private var _currentGain: Float
         private var _peak: Float = 0
 
         init(gain: Float) {
             self.lock = .allocate(capacity: 1)
             self.lock.initialize(to: os_unfair_lock_s())
-            self._gain = gain
-            self._lastRenderGain = gain
+            self._targetGain = gain
+            self._renderTargetGain = gain
+            self._currentGain = gain
         }
 
         deinit {
@@ -53,27 +58,35 @@ final class CoreAudioProcessTapEngine {
         /// Main-thread accessor for inspecting the configured linear gain.
         var gain: Float {
             os_unfair_lock_lock(lock)
-            let value = _gain
+            let value = _targetGain
             os_unfair_lock_unlock(lock)
             return value
         }
 
-        /// Real-time audio thread accessor: tries the unfair lock without waiting
-        /// and falls back to the last observed gain if contended.
-        func renderGain() -> Float {
-            if os_unfair_lock_trylock(lock) {
-                let value = _gain
-                os_unfair_lock_unlock(lock)
-                _lastRenderGain = value
-                return value
-            }
-            return _lastRenderGain
-        }
-
         func setGain(_ gain: Float) {
             os_unfair_lock_lock(lock)
-            _gain = gain
+            _targetGain = gain
             os_unfair_lock_unlock(lock)
+        }
+
+        /// Real-time audio thread accessor: returns `(startGain, endGain)` for
+        /// smooth click-free ramping across the current render buffer.
+        func nextRenderRamp() -> (start: Float, end: Float) {
+            if os_unfair_lock_trylock(lock) {
+                _renderTargetGain = _targetGain
+                os_unfair_lock_unlock(lock)
+            }
+            let start = _currentGain
+            let target = _renderTargetGain
+            let next: Float
+            if abs(target - start) < 0.000_5 {
+                next = target
+            } else {
+                // Smooth over ~1-2 audio buffers (~10-20 ms) to eliminate zipper clicks.
+                next = start + (target - start) * 0.65
+            }
+            _currentGain = abs(next) < 0.000_1 && target == 0 ? 0 : next
+            return (start, _currentGain)
         }
 
         /// Real-time audio thread publisher: drops the peak sample if contended
@@ -98,31 +111,50 @@ final class CoreAudioProcessTapEngine {
 
     // MARK: - Tap lifecycle
 
-    /// Creates or updates the tap for `bundleID`. Reuses an existing tap when
-    /// the process set and preferred output are unchanged, and rebuilds it
-    /// otherwise. Returns `false` when CoreAudio refuses the tap.
+    /// Creates or updates the tap for `bundleID`. Reuses an existing tap only
+    /// when `SoundTapPolicy.needsRebuild(...)` confirms the process set, tap
+    /// mode, and resolved active output device UID are all unchanged.
     @discardableResult
     func ensureTap(
         bundleID: String,
         processObjectIDs: [AudioObjectID],
+        mode: SoundTapMode,
         preferredOutputUID: String?,
         defaultOutputUID: String?,
+        availableOutputUIDs: Set<String>,
         gain: Float
     ) -> Bool {
         guard !processObjectIDs.isEmpty else { return false }
         systemDefaultOutputUID = defaultOutputUID
 
+        let desiredOutputUID: String? = mode == .mix
+            ? SoundTapPolicy.resolveActiveOutputUID(
+                preferredOutputUID: preferredOutputUID,
+                defaultOutputUID: defaultOutputUID,
+                availableOutputUIDs: availableOutputUIDs
+            )
+            : nil
+
         if let existing = taps[bundleID],
-           existing.processObjectIDs == processObjectIDs,
-           existing.preferredOutputUID == preferredOutputUID {
+           !SoundTapPolicy.needsRebuild(
+               existingProcessIDs: existing.processObjectIDs,
+               existingActiveOutputUID: existing.activeOutputUID,
+               existingMode: existing.mode,
+               desiredProcessIDs: processObjectIDs,
+               desiredActiveOutputUID: desiredOutputUID,
+               desiredMode: mode
+           ) {
             existing.params.setGain(gain)
             return true
         }
+
         removeTap(bundleID: bundleID)
         return createTap(
             bundleID: bundleID,
             processObjectIDs: processObjectIDs,
+            mode: mode,
             preferredOutputUID: preferredOutputUID,
+            desiredOutputUID: desiredOutputUID,
             defaultOutputUID: defaultOutputUID,
             gain: gain
         )
@@ -130,19 +162,6 @@ final class CoreAudioProcessTapEngine {
 
     func updateGain(bundleID: String, gain: Float) {
         taps[bundleID]?.params.setGain(gain)
-    }
-
-    @discardableResult
-    func route(bundleID: String, targetOutputUID: String?) -> Bool {
-        guard let state = taps[bundleID] else { return false }
-        guard state.preferredOutputUID != targetOutputUID else { return true }
-        return ensureTap(
-            bundleID: bundleID,
-            processObjectIDs: state.processObjectIDs,
-            preferredOutputUID: targetOutputUID,
-            defaultOutputUID: systemDefaultOutputUID,
-            gain: state.params.gain
-        )
     }
 
     /// Returns the peak since the last read and decays the stored peak for the
@@ -168,22 +187,27 @@ final class CoreAudioProcessTapEngine {
         destroy(state)
     }
 
-    /// Rebuilds taps whose preferred output disappeared, and moves taps that
-    /// follow the default output when macOS switches devices.
+    /// Rebuilds `.mix` taps whose preferred output disappeared or returned, and
+    /// moves default-following `.mix` taps immediately when macOS switches the
+    /// default output device.
     func handleHardwareDevicesChanged(defaultOutputUID: String?, availableOutputUIDs: Set<String>) {
         systemDefaultOutputUID = defaultOutputUID
         let snapshot = Array(taps.values)
         for state in snapshot {
-            let preferredStillAvailable = state.preferredOutputUID.map {
-                availableOutputUIDs.contains($0)
-            } ?? false
-            let desiredUID = preferredStillAvailable ? state.preferredOutputUID : defaultOutputUID
-            guard let desiredUID, desiredUID != state.activeOutputUID else { continue }
+            guard state.mode == .mix else { continue }
+            let desiredUID = SoundTapPolicy.resolveActiveOutputUID(
+                preferredOutputUID: state.preferredOutputUID,
+                defaultOutputUID: defaultOutputUID,
+                availableOutputUIDs: availableOutputUIDs
+            )
+            guard desiredUID != state.activeOutputUID else { continue }
             ensureTap(
                 bundleID: state.bundleID,
                 processObjectIDs: state.processObjectIDs,
+                mode: state.mode,
                 preferredOutputUID: state.preferredOutputUID,
                 defaultOutputUID: defaultOutputUID,
+                availableOutputUIDs: availableOutputUIDs,
                 gain: state.params.gain
             )
         }
@@ -225,14 +249,16 @@ final class CoreAudioProcessTapEngine {
     private func createTap(
         bundleID: String,
         processObjectIDs: [AudioObjectID],
+        mode: SoundTapMode,
         preferredOutputUID: String?,
+        desiredOutputUID: String?,
         defaultOutputUID: String?,
         gain: Float
     ) -> Bool {
         let description = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
         description.name = "Floew \(bundleID)"
         description.isPrivate = true
-        description.muteBehavior = .mutedWhenTapped
+        description.muteBehavior = mode == .mix ? .mutedWhenTapped : .unmuted
 
         var tapID: AudioObjectID = kAudioObjectUnknown
         let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
@@ -242,13 +268,18 @@ final class CoreAudioProcessTapEngine {
             return false
         }
 
-        let preferredIsAvailable = preferredOutputUID.map { deviceExists(uid: $0) } ?? false
-        let resolvedPreferred = preferredIsAvailable ? preferredOutputUID : nil
-        let fallbackUID = defaultOutputUID.flatMap { deviceExists(uid: $0) ? $0 : nil }
-        guard let activeOutputUID = resolvedPreferred ?? fallbackUID else {
-            AudioHardwareDestroyProcessTap(tapID)
-            lastError = "No output device is available for the audio tap."
-            return false
+        let activeOutputUID: String?
+        if mode == .mix {
+            let resolved = desiredOutputUID.flatMap { deviceExists(uid: $0) ? $0 : nil }
+                ?? defaultOutputUID.flatMap { deviceExists(uid: $0) ? $0 : nil }
+            guard let resolved else {
+                AudioHardwareDestroyProcessTap(tapID)
+                lastError = "No output device is available for the audio tap."
+                return false
+            }
+            activeOutputUID = resolved
+        } else {
+            activeOutputUID = nil
         }
 
         guard let aggregateDeviceID = makeAggregateDevice(
@@ -263,12 +294,17 @@ final class CoreAudioProcessTapEngine {
 
         let params = TapAudioParams(gain: gain)
         var ioProcID: AudioDeviceIOProcID?
+        let isMeterOnly = mode == .meterOnly
         let ioStatus = AudioDeviceCreateIOProcIDWithBlock(
             &ioProcID,
             aggregateDeviceID,
             nil
         ) { _, inputData, _, outputData, _ in
-            Self.render(inInputData: inputData, inOutputData: outputData, params: params)
+            if isMeterOnly {
+                Self.meterOnly(inInputData: inputData, params: params)
+            } else {
+                Self.render(inInputData: inputData, inOutputData: outputData, params: params)
+            }
         }
         guard ioStatus == noErr, let createdIOProc = ioProcID else {
             AudioHardwareDestroyAggregateDevice(aggregateDeviceID)
@@ -289,6 +325,7 @@ final class CoreAudioProcessTapEngine {
         taps[bundleID] = TapState(
             bundleID: bundleID,
             processObjectIDs: processObjectIDs,
+            mode: mode,
             tapID: tapID,
             aggregateDeviceID: aggregateDeviceID,
             ioProcID: createdIOProc,
@@ -303,25 +340,29 @@ final class CoreAudioProcessTapEngine {
 
     private func makeAggregateDevice(
         tapUUID: UUID,
-        outputUID: String,
+        outputUID: String?,
         bundleID: String
     ) -> AudioObjectID? {
-        let description: [String: Any] = [
+        var description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Floew Tap \(bundleID)",
-            kAudioAggregateDeviceUIDKey: "com.floew.sound.tap.\(UUID().uuidString)",
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+            kAudioAggregateDeviceUIDKey: "\(SoundTapPolicy.internalTapUIDPrefix)\(UUID().uuidString)",
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [
                 [
                     kAudioSubTapDriftCompensationKey: true,
                     kAudioSubTapUIDKey: tapUUID.uuidString,
                 ]
             ],
-            kAudioAggregateDeviceSubDeviceListKey: [
-                [kAudioSubDeviceUIDKey: outputUID]
-            ],
         ]
+        if let outputUID {
+            description[kAudioAggregateDeviceMainSubDeviceKey] = outputUID
+            description[kAudioAggregateDeviceClockDeviceKey] = outputUID
+            description[kAudioAggregateDeviceSubDeviceListKey] = [
+                [kAudioSubDeviceUIDKey: outputUID]
+            ]
+        }
         var deviceID: AudioObjectID = kAudioObjectUnknown
         let status = AudioHardwareCreateAggregateDevice(description as CFDictionary, &deviceID)
         return status == noErr && deviceID != kAudioObjectUnknown ? deviceID : nil
@@ -385,17 +426,49 @@ final class CoreAudioProcessTapEngine {
 
     // MARK: - Real-time render
 
-    /// Copies tap input to hardware output, applying the current gain through
-    /// the soft-knee limiter. Handles interleaved and non-interleaved float
-    /// buffers without allocating or calling Objective-C.
+    /// Observes peak level for `.meterOnly` taps without touching any hardware
+    /// output buffers.
+    private static func meterOnly(
+        inInputData: UnsafePointer<AudioBufferList>,
+        params: TapAudioParams
+    ) {
+        let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
+        var peak: Float = 0
+        for index in 0..<input.count {
+            guard let inData = input[index].mData else { continue }
+            let samples = inData.assumingMemoryBound(to: Float.self)
+            let count = Int(input[index].mDataByteSize) / MemoryLayout<Float>.size
+            for i in 0..<count {
+                let mag = abs(samples[i])
+                if mag.isFinite && mag > peak { peak = mag }
+            }
+        }
+        params.publishPeak(peak)
+    }
+
+    /// Copies tap input to hardware output, applying a click-free gain ramp
+    /// through the soft-knee limiter. Fast-paths exact zero silence when muted
+    /// or at 0%. Handles interleaved and non-interleaved float buffers without
+    /// allocating or calling Objective-C.
     private static func render(
         inInputData: UnsafePointer<AudioBufferList>,
         inOutputData: UnsafeMutablePointer<AudioBufferList>,
         params: TapAudioParams
     ) {
-        let gain = params.renderGain()
-        let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
+        let (startGain, endGain) = params.nextRenderRamp()
         let output = UnsafeMutableAudioBufferListPointer(inOutputData)
+
+        // Guaranteed bit-exact silence when gain is 0 (0% slider, muted, or soloed-out).
+        if startGain == 0 && endGain == 0 {
+            for index in 0..<output.count {
+                guard let data = output[index].mData else { continue }
+                zeroBuffer(output: data, byteCount: Int(output[index].mDataByteSize))
+            }
+            params.publishPeak(0)
+            return
+        }
+
+        let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
         var peak: Float = 0
 
         if input.count == output.count {
@@ -418,7 +491,8 @@ final class CoreAudioProcessTapEngine {
                             output: outSamples,
                             outputChannels: outChannels,
                             frames: frames,
-                            gain: gain
+                            startGain: startGain,
+                            endGain: endGain
                         )
                     )
                     zeroTail(
@@ -431,8 +505,6 @@ final class CoreAudioProcessTapEngine {
                 }
             }
         } else if input.count == 1, let interleavedIn = input[0].mData {
-            // Interleaved tap input (one buffer, N channels) feeding
-            // non-interleaved output buffers (one buffer per channel).
             let inChannels = max(Int(input[0].mNumberChannels), 1)
             let inSamples = interleavedIn.assumingMemoryBound(to: Float.self)
             let inCapacity = Int(input[0].mDataByteSize) / MemoryLayout<Float>.size
@@ -443,7 +515,10 @@ final class CoreAudioProcessTapEngine {
                 let outCapacity = Int(outBuffer.mDataByteSize) / MemoryLayout<Float>.size
                 let frames = min(outCapacity, inCapacity / inChannels)
                 let inputChannel = min(index, inChannels - 1)
+                let denom = max(Float(frames - 1), 1)
                 for frame in 0..<frames {
+                    let t = Float(frame) / denom
+                    let gain = startGain + (endGain - startGain) * t
                     let processed = SoundDSP.softLimitedSample(
                         inSamples[frame * inChannels + inputChannel],
                         gain: gain
@@ -454,12 +529,14 @@ final class CoreAudioProcessTapEngine {
                 zeroTail(output: outSamples, start: frames, capacity: outCapacity)
             }
         } else if input.count > 1, output.count == 1, let outData = output[0].mData {
-            // Non-interleaved tap input feeding one interleaved output buffer.
             let outSamples = outData.assumingMemoryBound(to: Float.self)
             let outChannels = max(Int(output[0].mNumberChannels), 1)
             let outCapacity = Int(output[0].mDataByteSize) / MemoryLayout<Float>.size
             let frames = outCapacity / outChannels
+            let denom = max(Float(frames - 1), 1)
             for frame in 0..<frames {
+                let t = Float(frame) / denom
+                let gain = startGain + (endGain - startGain) * t
                 for channel in 0..<outChannels {
                     let inputIndex = min(channel, input.count - 1)
                     guard let inData = input[inputIndex].mData else {
@@ -488,8 +565,9 @@ final class CoreAudioProcessTapEngine {
         params.publishPeak(peak)
     }
 
-    /// Copies `frames` interleaved frames from input to output, repeating the
-    /// last input channel when the target has more channels. Returns peak.
+    /// Copies `frames` interleaved frames from input to output with per-frame
+    /// linear gain ramp, repeating the last input channel when the target has
+    /// more channels. Returns peak.
     @inline(__always)
     private static func copyFrames(
         input: UnsafePointer<Float>,
@@ -497,10 +575,14 @@ final class CoreAudioProcessTapEngine {
         output: UnsafeMutablePointer<Float>,
         outputChannels: Int,
         frames: Int,
-        gain: Float
+        startGain: Float,
+        endGain: Float
     ) -> Float {
         var peak: Float = 0
+        let denom = max(Float(frames - 1), 1)
         for frame in 0..<frames {
+            let t = Float(frame) / denom
+            let gain = startGain + (endGain - startGain) * t
             let inputBase = frame * inputChannels
             let outputBase = frame * outputChannels
             for channel in 0..<outputChannels {

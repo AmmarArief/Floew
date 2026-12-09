@@ -32,16 +32,20 @@ final class CoreAudioHAL {
     func outputDevices() -> [AudioDeviceInfo] {
         let defaultUID = defaultOutputDeviceUID()
         return allDeviceIDs().compactMap { id in
+            guard !isHiddenDevice(id: id) else { return nil }
+            guard let uid = deviceUID(id: id), !SoundTapPolicy.isInternalTapDevice(uid: uid) else { return nil }
             guard hasStreams(device: id, scope: kAudioDevicePropertyScopeOutput) else { return nil }
-            return deviceInfo(id: id, isOutput: true, isInput: false, isDefault: deviceUID(id: id) == defaultUID)
+            return deviceInfo(id: id, isOutput: true, isInput: false, isDefault: uid == defaultUID)
         }
     }
 
     func inputDevices() -> [AudioDeviceInfo] {
         let defaultUID = defaultInputDeviceUID()
         return allDeviceIDs().compactMap { id in
+            guard !isHiddenDevice(id: id) else { return nil }
+            guard let uid = deviceUID(id: id), !SoundTapPolicy.isInternalTapDevice(uid: uid) else { return nil }
             guard hasStreams(device: id, scope: kAudioDevicePropertyScopeInput) else { return nil }
-            return deviceInfo(id: id, isOutput: false, isInput: true, isDefault: deviceUID(id: id) == defaultUID)
+            return deviceInfo(id: id, isOutput: false, isInput: true, isDefault: uid == defaultUID)
         }
     }
 
@@ -125,6 +129,14 @@ final class CoreAudioHAL {
         guard !objects.isEmpty else { return [] }
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let ownBundleID = Bundle.main.bundleIdentifier
+        var runningRegularApps: [String: String] = [:]
+        for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
+            if let bid = running.bundleIdentifier, !bid.isEmpty, bid != ownBundleID {
+                let name = running.localizedName ?? fallbackName(bundleID: bid)
+                runningRegularApps[bid] = name
+            }
+        }
+
         var result: [RunningAudioProcess] = []
         result.reserveCapacity(objects.count)
         for objectID in objects {
@@ -133,6 +145,26 @@ final class CoreAudioHAL {
                   !bundleID.isEmpty,
                   bundleID != ownBundleID else { continue }
             let app = NSRunningApplication(processIdentifier: pid)
+            let rawBundleID = app?.bundleIdentifier ?? bundleID
+
+            // Merge multi-process helpers (e.g. Brave Browser Helper, Discord Helper Renderer)
+            // directly into their running regular parent app so every audio-producing PID
+            // is tapped together and never leaks sound when attenuated/muted/routed.
+            if let parent = AudioProcessClassifier.resolveParentApp(
+                bundleID: rawBundleID,
+                runningRegularApps: runningRegularApps
+            ) {
+                result.append(RunningAudioProcess(
+                    bundleID: parent.bundleID,
+                    pid: pid,
+                    appName: parent.appName,
+                    isPrimaryUserApp: true,
+                    isPlayingAudio: runningOutput(objectID: objectID),
+                    processObjectID: objectID
+                ))
+                continue
+            }
+
             // System helper daemons (CoreAudio agents, XPC services) expose a
             // bundle ID but no user-facing running application. Skip them.
             let name: String?
@@ -144,14 +176,13 @@ final class CoreAudioHAL {
                 name = nil
             }
             guard let appName = name else { continue }
-            let resolvedBundleID = app?.bundleIdentifier ?? bundleID
             let isPrimaryUserApp = AudioProcessClassifier.isPrimaryUserApp(
-                bundleID: resolvedBundleID,
+                bundleID: rawBundleID,
                 appName: appName,
                 isRegularApplication: app?.activationPolicy == .regular
             )
             result.append(RunningAudioProcess(
-                bundleID: resolvedBundleID,
+                bundleID: rawBundleID,
                 pid: pid,
                 appName: appName,
                 isPrimaryUserApp: isPrimaryUserApp,
@@ -259,6 +290,15 @@ final class CoreAudioHAL {
         var address = propertyAddress(kAudioDevicePropertyStreams, scope: scope)
         var size: UInt32 = 0
         return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+    }
+
+    private func isHiddenDevice(id: AudioObjectID) -> Bool {
+        var address = propertyAddress(kAudioDevicePropertyIsHidden)
+        guard AudioObjectHasProperty(id, &address) else { return false }
+        var hidden: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &hidden) == noErr else { return false }
+        return hidden != 0
     }
 
     private func deviceUID(id: AudioObjectID) -> String? {

@@ -52,18 +52,52 @@ final class SoundDSPTests: XCTestCase {
         XCTAssertEqual(SoundDSP.softLimitedSample(.greatestFiniteMagnitude, gain: 2), 0)
     }
 
-    func testEffectiveGainClampsAndRespectsMuteAndSolo() {
-        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: false, isSoloedByOther: false), 0.75)
-        XCTAssertEqual(SoundDSP.effectiveGain(volume: 2.0, isMuted: false, isSoloedByOther: false), 2.0)
+    func testEffectiveGainUsesPerceptualCurveAndRespectsMuteAndSolo() {
+        // Exact silence at 0% and sub-0.5% deadzone
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.0, isMuted: false, isSoloedByOther: false), 0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.004, isMuted: false, isSoloedByOther: false), 0)
+
+        // Perceptual taper between 0% and 100% (human ear hears loudness logarithmically):
+        // 50% must drop noticeably (~-12 to -14 dB, well below linear 0.50),
+        // 25% must feel quiet (~-24 to -28 dB), 10% very quiet (~-40 dB).
+        let g10 = SoundDSP.effectiveGain(volume: 0.10, isMuted: false, isSoloedByOther: false)
+        let g25 = SoundDSP.effectiveGain(volume: 0.25, isMuted: false, isSoloedByOther: false)
+        let g50 = SoundDSP.effectiveGain(volume: 0.50, isMuted: false, isSoloedByOther: false)
+        let g75 = SoundDSP.effectiveGain(volume: 0.75, isMuted: false, isSoloedByOther: false)
+        let g100 = SoundDSP.effectiveGain(volume: 1.00, isMuted: false, isSoloedByOther: false)
+
+        XCTAssertGreaterThan(g10, 0)
+        XCTAssertLessThan(g10, 0.02, "10% must sound genuinely quiet (~-40 dB), not linear 0.10 (-20 dB)")
+        XCTAssertLessThan(g25, 0.08, "25% must drop ~24-28 dB, not linear 0.25 (-12 dB)")
+        XCTAssertLessThan(g50, 0.28, "50% must drop ~12-14 dB, not linear 0.50 (-6 dB)")
+        XCTAssertGreaterThan(g50, 0.16)
+        XCTAssertLessThan(g75, 0.65)
+        XCTAssertGreaterThan(g75, g50)
+        XCTAssertEqual(g100, 1.0, accuracy: 0.000_1)
+
+        // Boost above 100% stays continuous up to maxMultiplier
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 1.5, isMuted: false, isSoloedByOther: false), 1.5, accuracy: 0.000_1)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 2.0, isMuted: false, isSoloedByOther: false), 2.0, accuracy: 0.000_1)
+
+        // Mute, solo-by-other, clamp, and non-finite guards
         XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: true, isSoloedByOther: false), 0)
         XCTAssertEqual(SoundDSP.effectiveGain(volume: 0.75, isMuted: false, isSoloedByOther: true), 0)
-        XCTAssertEqual(SoundDSP.effectiveGain(volume: 3.5, isMuted: false, isSoloedByOther: false), 2.0)
+        XCTAssertEqual(SoundDSP.effectiveGain(volume: 3.5, isMuted: false, isSoloedByOther: false), 2.0, accuracy: 0.000_1)
         XCTAssertEqual(SoundDSP.effectiveGain(volume: -2, isMuted: false, isSoloedByOther: false), 0)
         XCTAssertEqual(
             SoundDSP.effectiveGain(volume: 3, isMuted: false, isSoloedByOther: false, maxMultiplier: 1.5),
-            1.5
+            1.5,
+            accuracy: 0.000_1
         )
         XCTAssertEqual(SoundDSP.effectiveGain(volume: .nan, isMuted: false, isSoloedByOther: false), 0)
+    }
+
+    func testEffectiveGainIsMonotonicAcrossFullRange() {
+        let steps: [Double] = [0.0, 0.01, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+        let gains = steps.map { SoundDSP.effectiveGain(volume: $0, isMuted: false, isSoloedByOther: false) }
+        for index in 1..<gains.count {
+            XCTAssertGreaterThan(gains[index], gains[index - 1], "gain must increase strictly at step \(steps[index])")
+        }
     }
 
     func testPeakToMeterLevelMapsDecibelRange() {
@@ -497,5 +531,123 @@ final class MenuBarConfigTests: XCTestCase {
             SoundDSP.effectiveGain(volume: 1.5, isMuted: false, isSoloedByOther: false, maxMultiplier: -2.0),
             0.0
         )
+    }
+}
+
+// MARK: - Sound tap routing & process grouping regression tests
+
+final class SoundRoutingAndGroupingTests: XCTestCase {
+    func testDefaultOutputSwitchForcesTapRebuildEvenWhenPreferredIsNil() {
+        // Reproduces dual-device bug: app follows Default (preferred == nil),
+        // previously tapped onto Bluetooth soundbar, user switches default to MacBook.
+        let desired = SoundTapPolicy.resolveActiveOutputUID(
+            preferredOutputUID: nil,
+            defaultOutputUID: "BuiltInSpeakerDevice",
+            availableOutputUIDs: ["BuiltInSpeakerDevice", "88-92-CC-E0-11-7B:output"]
+        )
+        XCTAssertEqual(desired, "BuiltInSpeakerDevice")
+
+        let shouldRebuild = SoundTapPolicy.needsRebuild(
+            existingProcessIDs: [119],
+            existingActiveOutputUID: "88-92-CC-E0-11-7B:output",
+            existingMode: .mix,
+            desiredProcessIDs: [119],
+            desiredActiveOutputUID: desired,
+            desiredMode: .mix
+        )
+        XCTAssertTrue(shouldRebuild, "switching default output MUST rebuild a default-following tap onto the new device")
+    }
+
+    func testUnchangedDefaultAndProcessSetDoesNotRebuildTap() {
+        let shouldRebuild = SoundTapPolicy.needsRebuild(
+            existingProcessIDs: [119],
+            existingActiveOutputUID: "BuiltInSpeakerDevice",
+            existingMode: .mix,
+            desiredProcessIDs: [119],
+            desiredActiveOutputUID: "BuiltInSpeakerDevice",
+            desiredMode: .mix
+        )
+        XCTAssertFalse(shouldRebuild)
+    }
+
+    func testSwitchingBetweenObserveOnlyAndMixModeRebuildsTap() {
+        // Observe-only metering uses an unmuted tap (never reroutes hardware audio);
+        // changing volume/mute/output switches to .mix (mutedWhenTapped).
+        let shouldRebuild = SoundTapPolicy.needsRebuild(
+            existingProcessIDs: [119],
+            existingActiveOutputUID: "BuiltInSpeakerDevice",
+            existingMode: .meterOnly,
+            desiredProcessIDs: [119],
+            desiredActiveOutputUID: "BuiltInSpeakerDevice",
+            desiredMode: .mix
+        )
+        XCTAssertTrue(shouldRebuild)
+    }
+
+    func testDisconnectedPreferredDeviceFallsBackToDefaultAndRebuildsWhenItReturns() {
+        let fallback = SoundTapPolicy.resolveActiveOutputUID(
+            preferredOutputUID: "soundbar-uid",
+            defaultOutputUID: "macbook-uid",
+            availableOutputUIDs: ["macbook-uid"]
+        )
+        XCTAssertEqual(fallback, "macbook-uid")
+
+        let restored = SoundTapPolicy.resolveActiveOutputUID(
+            preferredOutputUID: "soundbar-uid",
+            defaultOutputUID: "macbook-uid",
+            availableOutputUIDs: ["macbook-uid", "soundbar-uid"]
+        )
+        XCTAssertEqual(restored, "soundbar-uid")
+        XCTAssertTrue(SoundTapPolicy.needsRebuild(
+            existingProcessIDs: [119],
+            existingActiveOutputUID: fallback,
+            existingMode: .mix,
+            desiredProcessIDs: [119],
+            desiredActiveOutputUID: restored,
+            desiredMode: .mix
+        ))
+    }
+
+    func testMasterVolumeZeroAutoMutesAndRaisingAutoUnmutes() {
+        // Bluetooth soundbars often stay faintly audible at scalar 0.0 unless hardware mute is asserted.
+        XCTAssertEqual(SoundTapPolicy.masterMuteTarget(forVolume: 0.0, currentlyMuted: false), true)
+        XCTAssertEqual(SoundTapPolicy.masterMuteTarget(forVolume: 0.004, currentlyMuted: false), true)
+        XCTAssertNil(SoundTapPolicy.masterMuteTarget(forVolume: 0.0, currentlyMuted: true))
+        XCTAssertEqual(SoundTapPolicy.masterMuteTarget(forVolume: 0.15, currentlyMuted: true), false)
+        XCTAssertNil(SoundTapPolicy.masterMuteTarget(forVolume: 0.50, currentlyMuted: false))
+    }
+
+    func testHelperProcessesMergeIntoParentAppForCompleteMultiProcessTapping() {
+        let runningRegularApps: [String: String] = [
+            "com.brave.Browser": "Brave Browser",
+            "com.hnc.Discord": "Discord",
+        ]
+
+        let braveParent = AudioProcessClassifier.resolveParentApp(
+            bundleID: "com.brave.Browser.helper",
+            runningRegularApps: runningRegularApps
+        )
+        XCTAssertEqual(braveParent?.bundleID, "com.brave.Browser")
+        XCTAssertEqual(braveParent?.appName, "Brave Browser")
+
+        let discordRenderer = AudioProcessClassifier.resolveParentApp(
+            bundleID: "com.hnc.Discord.helper.Renderer",
+            runningRegularApps: runningRegularApps
+        )
+        XCTAssertEqual(discordRenderer?.bundleID, "com.hnc.Discord")
+        XCTAssertEqual(discordRenderer?.appName, "Discord")
+
+        // Unrelated system daemons must NOT merge into any user app.
+        let chime = AudioProcessClassifier.resolveParentApp(
+            bundleID: "com.apple.PowerChime",
+            runningRegularApps: runningRegularApps
+        )
+        XCTAssertNil(chime)
+    }
+
+    func testInternalFloewTapAggregateDeviceUIDIsExcludedFromHardwareList() {
+        XCTAssertTrue(SoundTapPolicy.isInternalTapDevice(uid: "com.floew.sound.tap.1234-ABCD"))
+        XCTAssertFalse(SoundTapPolicy.isInternalTapDevice(uid: "BuiltInSpeakerDevice"))
+        XCTAssertFalse(SoundTapPolicy.isInternalTapDevice(uid: "88-92-CC-E0-11-7B:output"))
     }
 }
