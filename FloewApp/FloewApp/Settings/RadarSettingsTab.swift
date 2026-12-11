@@ -146,6 +146,40 @@ struct RadarSettingsTab<Controller: RadarManaging>: View {
                 )
             }
 
+            if !controller.deniedWatchRootPaths.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(RadarSettingsPalette.amber)
+                    Text(
+                        lang.t(
+                            "macOS blocked access to one or more coding folders. Enable Floew under Privacy & Security → Files & Folders, then click Refresh.",
+                            id: "macOS memblokir akses ke satu atau lebih folder coding. Izinkan Floew di Privasi & Keamanan → File & Folder, lalu klik Muat ulang."
+                        )
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.primary.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    SettingsPillButton(
+                        title: lang.t("Files & Folders", id: "File & Folder"),
+                        systemImage: "folder.badge.gearshape"
+                    ) {
+                        controller.openFilesAndFoldersSettings()
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(RadarSettingsPalette.amber.opacity(0.11))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(RadarSettingsPalette.amber.opacity(0.28), lineWidth: 0.75)
+                )
+            }
+
             if let errorMessage = controller.lastError {
                 errorBanner(message: errorMessage)
             }

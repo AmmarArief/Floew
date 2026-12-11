@@ -405,10 +405,14 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
             searchRow
 
             if controller.repos.isEmpty && !controller.isScanningRepos {
-                emptyState(
-                    symbol: "folder.badge.questionmark",
-                    message: lang.t("No repositories found", id: "Tidak ada repositori ditemukan")
-                )
+                if !controller.deniedWatchRootPaths.isEmpty {
+                    folderPermissionEmptyState
+                } else {
+                    emptyState(
+                        symbol: "folder.badge.questionmark",
+                        message: lang.t("No repositories found", id: "Tidak ada repositori ditemukan")
+                    )
+                }
             } else if visibleRepos.isEmpty {
                 emptyState(
                     symbol: "magnifyingglass",
@@ -417,6 +421,9 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
                         : lang.t("No projects match your search", id: "Tidak ada proyek yang cocok")
                 )
             } else {
+                if !controller.deniedWatchRootPaths.isEmpty {
+                    folderPermissionBanner
+                }
                 ScrollView(.vertical, showsIndicators: visibleRepos.count > 4) {
                     VStack(spacing: RadarUI.rowGap) {
                         ForEach(visibleRepos) { repo in
@@ -874,6 +881,117 @@ struct RadarPopoverCard<Controller: RadarManaging>: View {
             }
             .buttonStyle(.plain)
             .help(lang.t("Open macOS Notification Settings", id: "Buka Pengaturan Notifikasi macOS"))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(RadarUI.amber.opacity(0.11))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(RadarUI.amber.opacity(0.28), lineWidth: 0.75)
+        )
+    }
+
+    private var folderPermissionEmptyState: some View {
+        VStack(spacing: 7) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(RadarUI.amber)
+
+            Text(
+                lang.t(
+                    "macOS blocked access to your coding folder",
+                    id: "macOS memblokir akses ke folder coding kamu"
+                )
+            )
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.primary.opacity(0.92))
+            .multilineTextAlignment(.center)
+
+            Text(
+                lang.t(
+                    "Allow Floew in Privacy & Security → Files & Folders, then click Rescan.",
+                    id: "Izinkan Floew di Privasi & Keamanan → File & Folder, lalu klik Pindai Ulang."
+                )
+            )
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                controller.openFilesAndFoldersSettings()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text(lang.t("Open Files & Folders", id: "Buka File & Folder"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                .foregroundStyle(RadarUI.amber)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(RadarUI.amber.opacity(0.16))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(RadarUI.amber.opacity(0.32), lineWidth: 0.75)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(RadarUI.amber.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(RadarUI.amber.opacity(0.24), lineWidth: 0.75)
+        )
+    }
+
+    private var folderPermissionBanner: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(RadarUI.amber)
+
+            Text(
+                lang.t(
+                    "Some coding folders are blocked by macOS Files & Folders.",
+                    id: "Sebagian folder coding diblokir oleh File & Folder macOS."
+                )
+            )
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.92))
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 4)
+
+            Button {
+                controller.openFilesAndFoldersSettings()
+            } label: {
+                Text(lang.t("Allow", id: "Izinkan"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(RadarUI.amber)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(RadarUI.amber.opacity(0.16))
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(lang.t("Open macOS Files & Folders Settings", id: "Buka Pengaturan File & Folder macOS"))
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)

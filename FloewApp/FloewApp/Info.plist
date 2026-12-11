@@ -10,6 +10,12 @@
 	<string>Floew uses your calendar to activate Workspaces automatically when matching events begin.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Floew uses System Audio Recording to adjust volume, boost, mute, solo, and route audio for individual apps in Sound Studio.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Floew scans your chosen coding folders inside Documents to list local Git repositories and developer caches in Project &amp; Agent Radar.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Floew scans your chosen coding folders on Desktop to list local Git repositories and developer caches in Project &amp; Agent Radar.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Floew scans your chosen coding folders in Downloads to list local Git repositories and developer caches in Project &amp; Agent Radar.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

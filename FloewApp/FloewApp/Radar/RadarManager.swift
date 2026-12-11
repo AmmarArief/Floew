@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import FloewCore
 import class FloewCore.Cancellable
@@ -19,6 +20,7 @@ final class RadarManager: ObservableObject, RadarManaging {
     @Published private(set) var isScanningCaches = false
     @Published private(set) var lastError: String?
     @Published private(set) var isNotificationPermissionDenied = false
+    @Published private(set) var deniedWatchRootPaths: [String] = []
     @Published private(set) var readyAgentPIDs: Set<Int32> = []
 
     var armedBellCount: Int { bellTracker.armedCount }
@@ -158,9 +160,10 @@ final class RadarManager: ObservableObject, RadarManaging {
         defer { isScanningRepos = false }
 
         let roots = settingsStore.radar.watchRootPaths
-        let found = await repoScanner.scanRepos(roots: roots)
+        let result = await repoScanner.scanRepos(roots: roots)
         lastReposScanAt = Date()
-        repos = found
+        repos = result.repos
+        deniedWatchRootPaths = result.deniedPaths
     }
 
     private func scanCaches(force: Bool) async {
@@ -214,6 +217,13 @@ final class RadarManager: ObservableObject, RadarManaging {
 
     func openNotificationSettings() {
         NotificationHelper.openSystemNotificationSettings()
+    }
+
+    func openFilesAndFoldersSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     private func ensureNotificationPermission() async {

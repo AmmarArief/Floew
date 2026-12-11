@@ -30,22 +30,27 @@ final class RadarRepoScanner {
     nonisolated private static let maxConcurrentSizing = 4
     nonisolated private static let maximumEnumeratedEntries = 1_000_000
     nonisolated private static let derivedDataMinimumSize: UInt64 = 50 * 1_048_576
-    nonisolated private static let skippedDirectoryNames: Set<String> = [
-        "node_modules", "target", ".build", "DerivedData", ".worktrees"
-    ]
     nonisolated private static let cacheDirectoryNames: Set<String> = [
         "target", ".build", "node_modules", "DerivedData"
     ]
+
+    struct RepoScanResult: Sendable {
+        let repos: [RadarRepoEntry]
+        let deniedPaths: [String]
+    }
 
     // MARK: - Repositories
 
     /// Discovers `.git` directories up to depth 3 under each root and probes
     /// branch, dirty count, worktree count and origin remote for every repo.
-    nonisolated func scanRepos(roots: [String]) async -> [RadarRepoEntry] {
-        let paths = await Task.detached(priority: .utility) {
-            Self.discoverRepoPaths(roots: roots, maxDepth: 3)
+    nonisolated func scanRepos(roots: [String]) async -> RepoScanResult {
+        let discovery = await Task.detached(priority: .utility) {
+            RadarRepoDiscovery.discover(roots: roots, maxDepth: 3)
         }.value
-        guard !paths.isEmpty else { return [] }
+        let paths = discovery.repoPaths
+        guard !paths.isEmpty else {
+            return RepoScanResult(repos: [], deniedPaths: discovery.deniedPaths)
+        }
 
         let entries = await withTaskGroup(of: RadarRepoEntry?.self) { group -> [RadarRepoEntry] in
             var results: [RadarRepoEntry] = []
@@ -70,53 +75,10 @@ final class RadarRepoScanner {
             return results
         }
 
-        return RadarGitParser.sortedRepos(entries)
-    }
-
-    nonisolated private static func discoverRepoPaths(roots: [String], maxDepth: Int) -> [String] {
-        var queue: [(path: String, depth: Int)] = roots.map {
-            (Self.canonicalPath($0), 0)
-        }
-        var seen = Set<String>()
-        var repos: [String] = []
-
-        while !queue.isEmpty {
-            let (directory, depth) = queue.removeFirst()
-            guard !seen.contains(directory) else { continue }
-            seen.insert(directory)
-
-            let fileManager = FileManager.default
-            var isDirectory: ObjCBool = false
-            guard fileManager.fileExists(atPath: directory, isDirectory: &isDirectory),
-                  isDirectory.boolValue
-            else { continue }
-
-            if fileManager.fileExists(atPath: (directory as NSString).appendingPathComponent(".git")) {
-                repos.append(directory)
-                continue
-            }
-            guard depth < maxDepth else { continue }
-
-            guard let children = try? fileManager.contentsOfDirectory(
-                at: URL(fileURLWithPath: directory, isDirectory: true),
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for child in children {
-                let name = child.lastPathComponent
-                if Self.skippedDirectoryNames.contains(name) || name.hasPrefix(".") {
-                    continue
-                }
-                guard let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                      values.isDirectory == true,
-                      values.isSymbolicLink != true
-                else { continue }
-                queue.append((Self.canonicalPath(child.path), depth + 1))
-            }
-        }
-
-        return repos.sorted()
+        return RepoScanResult(
+            repos: RadarGitParser.sortedRepos(entries),
+            deniedPaths: discovery.deniedPaths
+        )
     }
 
     nonisolated private static func probeRepo(path: String) async -> RadarRepoEntry? {
@@ -144,7 +106,7 @@ final class RadarRepoScanner {
     /// inside discovered projects, sized on disk and sorted largest first.
     nonisolated func scanCaches(roots: [String]) async -> [RadarCacheEntry] {
         let repoPaths = await Task.detached(priority: .utility) {
-            Self.discoverRepoPaths(roots: roots, maxDepth: 3)
+            RadarRepoDiscovery.discover(roots: roots, maxDepth: 3).repoPaths
         }.value
 
         var candidates: [(path: String, name: String, detail: String, kind: RadarCacheKind)] = []
@@ -451,11 +413,6 @@ final class RadarRepoScanner {
     }
 
     // MARK: - Private helpers
-
-    nonisolated private static func canonicalPath(_ path: String) -> String {
-        let expanded = (path as NSString).expandingTildeInPath
-        return URL(fileURLWithPath: expanded).resolvingSymlinksInPath().standardizedFileURL.path
-    }
 
     nonisolated private static func firstExistingApplication(_ candidates: [String]) -> URL? {
         for candidate in candidates where FileManager.default.fileExists(atPath: candidate) {

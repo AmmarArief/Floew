@@ -16,6 +16,7 @@ protocol RadarManaging: ObservableObject {
     var lastError: String? { get }
     var armedBellCount: Int { get }
     var isNotificationPermissionDenied: Bool { get }
+    var deniedWatchRootPaths: [String] { get }
 
     /// PIDs of agents that finished their turn and are waiting for review.
     var readyAgentPIDs: Set<Int32> { get }
@@ -45,5 +46,6 @@ protocol RadarManaging: ObservableObject {
     func trashCache(_ cache: RadarCacheEntry) async
     func trashAllCaches() async
     func openNotificationSettings()
+    func openFilesAndFoldersSettings()
     func clearError()
 }
